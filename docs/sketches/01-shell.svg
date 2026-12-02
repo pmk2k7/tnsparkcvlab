@@ -1,0 +1,197 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="1080" viewBox="0 0 1600 1080" role="img" aria-label="TN SPARK CV Lab interface outline: three column shell with blocks rail, snap workspace and preview stage">
+  <defs>
+    <pattern id="dots" width="26" height="26" patternUnits="userSpaceOnUse">
+      <circle cx="1.6" cy="1.6" r="1.3" fill="#C6D1E4"/>
+    </pattern>
+    <filter id="rough" x="-4%" y="-4%" width="108%" height="108%">
+      <feTurbulence type="fractalNoise" baseFrequency="0.014" numOctaves="2" seed="11" result="n"/>
+      <feDisplacementMap in="SourceGraphic" in2="n" scale="1.9" xChannelSelector="R" yChannelSelector="G"/>
+    </filter>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse">
+      <path d="M1,1 L9,5 L1,9" fill="none" stroke="#1F3A8A" stroke-width="1.6" stroke-linecap="round"/>
+    </marker>
+    <style>
+      .pen { fill: none; stroke: #1F3A8A; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
+      .thin { fill: none; stroke: #1F3A8A; stroke-width: 1.2; stroke-linecap: round; }
+      .label { font-family: "Segoe Print", "Bradley Hand", "Comic Sans MS", cursive; fill: #1F3A8A; }
+      .soft { fill: #1F3A8A; opacity: .55; }
+    </style>
+  </defs>
+
+  <rect width="1600" height="1080" fill="#FBF8F0"/>
+
+  <!-- page heading -->
+  <g class="label">
+    <rect x="44" y="30" width="54" height="46" rx="7" class="pen"/>
+    <text x="71" y="62" font-size="21" text-anchor="middle">TN</text>
+    <text x="112" y="55" font-size="27">SPARK</text>
+    <path d="M112 62 H218" class="thin"/>
+    <text x="112" y="88" font-size="21">CV Lab</text>
+    <text x="1556" y="62" font-size="17" text-anchor="end" opacity=".65">interface outline · 01 — app shell</text>
+  </g>
+
+  <!-- app frame -->
+  <g filter="url(#rough)">
+    <rect x="40" y="120" width="1520" height="830" rx="12" class="pen"/>
+    <path d="M40 184 H1560" class="thin"/>
+    <path d="M118 184 V950" class="thin"/>
+    <path d="M400 184 V950" class="thin"/>
+    <path d="M1180 184 V950" class="thin"/>
+  </g>
+
+  <!-- header -->
+  <g class="label">
+    <text x="62" y="163" font-size="15">TN</text>
+    <text x="88" y="163" font-size="15">SPARK</text>
+    <path d="M88 167 H130" class="thin"/>
+    <text x="88" y="176" font-size="10">CV Lab</text>
+    <text x="800" y="162" font-size="17" text-anchor="middle">My vision pipeline</text>
+  </g>
+  <g class="thin">
+    <rect x="1244" y="136" width="62" height="30" rx="7"/>
+    <rect x="1314" y="136" width="70" height="30" rx="7"/>
+    <rect x="1392" y="136" width="70" height="30" rx="7"/>
+    <rect x="1470" y="136" width="68" height="30" rx="7" fill="#1F3A8A" fill-opacity=".12"/>
+  </g>
+  <g class="label" font-size="12" text-anchor="middle">
+    <text x="1275" y="156">New</text>
+    <text x="1349" y="156">Import</text>
+    <text x="1427" y="156">Export</text>
+    <text x="1504" y="156">Share</text>
+  </g>
+
+  <!-- rail -->
+  <g class="label">
+    <text x="79" y="212" font-size="12" text-anchor="middle">Blocks</text>
+  </g>
+  <g filter="url(#rough)">
+    <circle cx="79" cy="252" r="18" fill="#FFE7A6" class="pen"/>
+    <circle cx="79" cy="332" r="18" fill="#FFD7A6" class="pen"/>
+    <circle cx="79" cy="412" r="18" fill="#CFE0FF" class="pen"/>
+    <circle cx="79" cy="492" r="18" fill="#C4F0E0" class="pen"/>
+  </g>
+  <g class="label" font-size="11" text-anchor="middle">
+    <text x="79" y="288">Events</text>
+    <text x="79" y="368">Control</text>
+    <text x="79" y="448">Media</text>
+    <text x="79" y="522">Image</text>
+    <text x="79" y="536">Processing</text>
+  </g>
+
+  <!-- palette flyout -->
+  <g class="label" font-size="14">
+    <text x="136" y="216">Events</text>
+    <text x="136" y="306">Control</text>
+    <text x="136" y="556">Media</text>
+    <text x="136" y="646">Image Processing</text>
+  </g>
+  <g filter="url(#rough)">
+    <rect x="136" y="230" width="196" height="42" rx="9" fill="#FFE7A6" class="pen"/>
+    <text x="152" y="257" font-size="13" class="label">when ▶ clicked</text>
+
+    <rect x="136" y="320" width="160" height="40" rx="9" fill="#FFD7A6" class="pen"/>
+    <text x="152" y="346" font-size="13" class="label">wait 1 seconds</text>
+
+    <path d="M136 374 h216 v32 h-180 v64 h180 v32 h-216 z" fill="#FFD7A6" class="pen"/>
+    <text x="152" y="398" font-size="13" class="label">repeat 10</text>
+    <rect x="172" y="418" width="150" height="34" rx="8" fill="#C4F0E0" class="pen"/>
+    <text x="186" y="441" font-size="12" class="label">grayscale</text>
+
+    <rect x="136" y="570" width="216" height="40" rx="9" fill="#CFE0FF" class="pen"/>
+    <text x="152" y="596" font-size="13" class="label">load image</text>
+    <path d="M258 586 h34 v16 h-34 z" fill="#9DBBF2" class="pen"/>
+    <path d="M282 591 l8 3 l-8 3 z" fill="#1F3A8A"/>
+
+    <rect x="136" y="660" width="216" height="40" rx="9" fill="#C4F0E0" class="pen"/>
+    <text x="152" y="686" font-size="13" class="label">grayscale</text>
+    <rect x="238" y="668" width="96" height="24" rx="6" fill="#8ED9C2" class="pen"/>
+    <text x="250" y="685" font-size="11" class="label">luminosity</text>
+
+    <rect x="136" y="710" width="236" height="40" rx="9" fill="#C4F0E0" class="pen"/>
+    <text x="152" y="736" font-size="13" class="label">threshold at 128</text>
+  </g>
+
+  <!-- workspace -->
+  <rect x="402" y="186" width="776" height="762" fill="url(#dots)"/>
+  <g filter="url(#rough)">
+    <path d="M560 330 q0 -22 22 -22 h180 q22 0 22 22 v30 h-224 z" fill="#FFE7A6" class="pen"/>
+    <text x="580" y="344" font-size="14" class="label">when ▶ clicked</text>
+    <rect x="560" y="360" width="252" height="46" rx="9" fill="#CFE0FF" class="pen"/>
+    <text x="578" y="389" font-size="14" class="label">load image</text>
+    <rect x="700" y="368" width="100" height="28" rx="7" fill="#9DBBF2" class="pen"/>
+    <text x="712" y="387" font-size="11" class="label">Colour chart</text>
+    <rect x="560" y="406" width="232" height="46" rx="9" fill="#C4F0E0" class="pen"/>
+    <text x="578" y="435" font-size="14" class="label">grayscale</text>
+    <rect x="672" y="414" width="106" height="28" rx="7" fill="#8ED9C2" class="pen"/>
+    <text x="684" y="433" font-size="11" class="label">luminosity</text>
+  </g>
+  <g class="label">
+    <path d="M838 380 C 890 372, 906 344, 900 318" class="thin" marker-end="url(#arrow)"/>
+    <text x="852" y="352" font-size="12">blocks snap together</text>
+  </g>
+
+  <!-- preview -->
+  <g class="label">
+    <text x="1200" y="214" font-size="15">Preview</text>
+  </g>
+  <g filter="url(#rough)">
+    <rect x="1200" y="232" width="340" height="236" rx="10" class="pen"/>
+    <path d="M1200 232 h170 v236 h-170 z" fill="#EAF0FA" class="pen"/>
+    <path d="M1370 232 V468" class="thin" stroke-dasharray="5 6"/>
+    <path d="M1240 400 l46 -62 l38 46 l26 -30 l44 46 z" fill="#D8E4F6" class="pen"/>
+    <circle cx="1292" cy="296" r="17" fill="#FFF0C2" class="pen"/>
+    <rect x="1386" y="272" width="132" height="34" rx="6" class="pen"/>
+    <rect x="1386" y="320" width="132" height="34" rx="6" class="pen"/>
+    <rect x="1386" y="368" width="132" height="34" rx="6" class="pen"/>
+  </g>
+  <g class="label" font-size="11">
+    <text x="1216" y="494">Before</text>
+    <text x="1500" y="494" text-anchor="end">After</text>
+  </g>
+  <path d="M1200 508 H1540" class="thin"/>
+  <circle cx="1370" cy="508" r="9" fill="#FBF8F0" class="pen"/>
+
+  <g filter="url(#rough)">
+    <rect x="1200" y="536" width="86" height="34" rx="8" fill="#CDEFD7" class="pen"/>
+    <rect x="1296" y="536" width="86" height="34" rx="8" fill="#FAD3C6" class="pen"/>
+    <rect x="1392" y="536" width="70" height="34" rx="8" class="pen"/>
+  </g>
+  <g class="label" font-size="13">
+    <path d="M1214 546 l12 9 l-12 9 z" fill="#1F3A8A"/>
+    <text x="1236" y="559">Run</text>
+    <rect x="1310" y="548" width="11" height="11" fill="#1F3A8A"/>
+    <text x="1330" y="559">Stop</text>
+    <text x="1406" y="559">Reset</text>
+  </g>
+
+  <g class="label" font-size="12">
+    <text x="1200" y="610">Pixel inspector</text>
+    <rect x="1200" y="620" width="38" height="38" rx="7" fill="#8A8A8A" class="pen"/>
+    <text x="1252" y="638" font-size="14">#575757</text>
+    <text x="1252" y="658">R 87   G 87   B 87</text>
+    <text x="1200" y="700">Run log</text>
+    <path d="M1200 712 H1540" class="thin" opacity=".5"/>
+    <text x="1200" y="734" font-size="11">· Run started</text>
+    <text x="1200" y="754" font-size="11">· Loaded “Colour chart”</text>
+    <text x="1200" y="774" font-size="11">· Grayscale (luminosity)</text>
+  </g>
+
+  <!-- markers -->
+  <g class="label" font-size="13" text-anchor="middle">
+    <circle cx="79" cy="900" r="13" fill="#FBF8F0" class="pen"/><text x="79" y="905">1</text>
+    <circle cx="330" cy="900" r="13" fill="#FBF8F0" class="pen"/><text x="330" y="905">2</text>
+    <circle cx="1000" cy="900" r="13" fill="#FBF8F0" class="pen"/><text x="1000" y="905">3</text>
+    <circle cx="1370" cy="900" r="13" fill="#FBF8F0" class="pen"/><text x="1370" y="905">4</text>
+    <circle cx="1470" cy="560" r="13" fill="#FBF8F0" class="pen"/><text x="1470" y="565">5</text>
+  </g>
+
+  <!-- legend -->
+  <g class="label" font-size="16">
+    <text x="40" y="1024">1  Blocks rail</text>
+    <text x="240" y="1024">2  Block palette</text>
+    <text x="470" y="1024">3  Snap workspace</text>
+    <text x="720" y="1024">4  Preview stage</text>
+    <text x="940" y="1024">5  Run / Stop</text>
+    <text x="1556" y="1024" text-anchor="end" font-size="14" opacity=".6">Milk White · #FAF8F3</text>
+  </g>
+</svg>

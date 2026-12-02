@@ -1,0 +1,116 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1400" height="1000" viewBox="0 0 1400 1000" role="img" aria-label="Block anatomy sketch: hat block, C blocks, nested blocks, number pills and dropdown pills">
+  <defs>
+    <filter id="rough2" x="-4%" y="-4%" width="108%" height="108%">
+      <feTurbulence type="fractalNoise" baseFrequency="0.014" numOctaves="2" seed="5" result="n"/>
+      <feDisplacementMap in="SourceGraphic" in2="n" scale="1.8" xChannelSelector="R" yChannelSelector="G"/>
+    </filter>
+    <marker id="arrow2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse">
+      <path d="M1,1 L9,5 L1,9" fill="none" stroke="#1F3A8A" stroke-width="1.6" stroke-linecap="round"/>
+    </marker>
+    <style>
+      .pen { fill: none; stroke: #1F3A8A; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
+      .thin { fill: none; stroke: #1F3A8A; stroke-width: 1.2; stroke-linecap: round; }
+      .label { font-family: "Segoe Print", "Bradley Hand", "Comic Sans MS", cursive; fill: #1F3A8A; }
+    </style>
+  </defs>
+
+  <rect width="1400" height="1000" fill="#FBF8F0"/>
+
+  <g class="label">
+    <rect x="44" y="30" width="54" height="46" rx="7" class="pen"/>
+    <text x="71" y="62" font-size="21" text-anchor="middle">TN</text>
+    <text x="112" y="55" font-size="27">SPARK</text>
+    <path d="M112 62 H218" class="thin"/>
+    <text x="112" y="88" font-size="21">CV Lab</text>
+    <text x="1356" y="62" font-size="17" text-anchor="end" opacity=".65">interface outline · 02 — block anatomy</text>
+    <text x="44" y="124" font-size="19">How the blocks are built</text>
+  </g>
+
+  <!-- hat block -->
+  <g filter="url(#rough2)">
+    <path d="M220 176 Q220 120 276 120 H484 Q540 120 540 176 Z" fill="#FFE7A6" class="pen"/>
+    <rect x="220" y="160" width="320" height="16" fill="#FFE7A6"/>
+  </g>
+  <text x="248" y="158" font-size="16" class="label">when ▶ clicked</text>
+
+  <!-- repeat C block -->
+  <g filter="url(#rough2)">
+    <path d="M220 230 H740 V276 H300 V396 H740 V442 H220 Z" fill="#FFD7A6" class="pen"/>
+    <rect x="330" y="240" width="66" height="32" rx="6" fill="#FFFFFF" class="pen"/>
+  </g>
+  <text x="240" y="263" font-size="16" class="label">repeat</text>
+  <text x="363" y="263" font-size="15" class="label" text-anchor="middle">10</text>
+
+  <g filter="url(#rough2)">
+    <rect x="300" y="286" width="292" height="44" rx="8" fill="#C4F0E0" class="pen"/>
+    <rect x="424" y="294" width="150" height="28" rx="6" fill="#8ED9C2" class="pen"/>
+    <rect x="300" y="336" width="316" height="44" rx="8" fill="#C4F0E0" class="pen"/>
+    <rect x="446" y="344" width="140" height="28" rx="6" fill="#8ED9C2" class="pen"/>
+  </g>
+  <g class="label">
+    <text x="316" y="315" font-size="15">grayscale</text>
+    <text x="436" y="314" font-size="13">luminosity</text>
+    <text x="316" y="365" font-size="15">edge detect</text>
+    <text x="458" y="364" font-size="13">sobel</text>
+    <path d="M562 304 l10 4 l-10 4 z" fill="#1F3A8A"/>
+    <path d="M572 354 l10 4 l-10 4 z" fill="#1F3A8A"/>
+  </g>
+
+  <!-- if else block -->
+  <g filter="url(#rough2)">
+    <path d="M220 560 H740 V604 H300 V692 H740 V732 H300 V820 H740 V860 H220 Z" fill="#FFD7A6" class="pen"/>
+    <rect x="286" y="570" width="216" height="30" rx="6" fill="#E9B871" class="pen"/>
+  </g>
+  <g class="label">
+    <text x="240" y="592" font-size="16">if</text>
+    <text x="300" y="591" font-size="13">image is loaded</text>
+    <path d="M476 582 l9 4 l-9 4 z" fill="#1F3A8A"/>
+    <text x="240" y="722" font-size="16">else</text>
+  </g>
+  <g filter="url(#rough2)">
+    <rect x="300" y="614" width="270" height="44" rx="8" fill="#C4F0E0" class="pen"/>
+    <rect x="300" y="742" width="286" height="44" rx="8" fill="#C4F0E0" class="pen"/>
+  </g>
+  <g class="label">
+    <text x="316" y="643" font-size="15">grayscale</text>
+    <text x="316" y="771" font-size="15">threshold at 128</text>
+  </g>
+
+  <!-- annotations -->
+  <g class="label" font-size="14">
+    <path d="M812 146 H600" class="thin" marker-end="url(#arrow2)"/>
+    <text x="822" y="151">hat block — nothing can sit above it</text>
+
+    <path d="M812 252 C 790 252, 770 258, 748 262" class="thin" marker-end="url(#arrow2)"/>
+    <text x="822" y="257">notch and tab — blocks interlock</text>
+
+    <path d="M812 336 C 780 336, 760 300, 700 270" class="thin" marker-end="url(#arrow2)"/>
+    <text x="822" y="341">white pill — editable number</text>
+
+    <path d="M812 412 C 780 412, 760 330, 720 308" class="thin" marker-end="url(#arrow2)"/>
+    <text x="822" y="417">dark pill — dropdown menu</text>
+
+    <path d="M812 636 C 790 636, 780 620, 742 616" class="thin" marker-end="url(#arrow2)"/>
+    <text x="822" y="641">nested blocks indent to the right</text>
+
+    <path d="M812 700 C 780 700, 750 670, 744 660" class="thin" marker-end="url(#arrow2)"/>
+    <text x="822" y="705">mouth holds any stack of blocks</text>
+
+    <path d="M812 812 C 790 812, 760 850, 730 858" class="thin" marker-end="url(#arrow2)"/>
+    <text x="822" y="817">bottom tab — the next block snaps here</text>
+  </g>
+
+  <!-- colour legend -->
+  <path d="M44 900 H1356" class="thin" opacity=".4"/>
+  <g class="label" font-size="14">
+    <rect x="44" y="922" width="26" height="26" rx="6" fill="#FFE7A6" class="pen"/>
+    <text x="80" y="942">Events</text>
+    <rect x="180" y="922" width="26" height="26" rx="6" fill="#FFD7A6" class="pen"/>
+    <text x="216" y="942">Control</text>
+    <rect x="316" y="922" width="26" height="26" rx="6" fill="#CFE0FF" class="pen"/>
+    <text x="352" y="942">Media</text>
+    <rect x="452" y="922" width="26" height="26" rx="6" fill="#C4F0E0" class="pen"/>
+    <text x="488" y="942">Image Processing</text>
+    <text x="1356" y="942" text-anchor="end" font-size="13" opacity=".6">Zelos renderer · 40px rows · 4px radius</text>
+  </g>
+</svg>
