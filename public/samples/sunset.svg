@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="640" height="420" viewBox="0 0 640 420">
+  <defs>
+    <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#2B3A67"/>
+      <stop offset="0.45" stop-color="#8E5A7E"/>
+      <stop offset="0.72" stop-color="#E8825A"/>
+      <stop offset="1" stop-color="#F6C177"/>
+    </linearGradient>
+    <linearGradient id="sea" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#F6C177"/>
+      <stop offset="0.35" stop-color="#C9735B"/>
+      <stop offset="1" stop-color="#33415C"/>
+    </linearGradient>
+  </defs>
+  <rect width="640" height="420" fill="url(#sky)"/>
+  <circle cx="392" cy="252" r="62" fill="#FFE9B0" opacity="0.95"/>
+  <circle cx="392" cy="252" r="92" fill="#FFE9B0" opacity="0.18"/>
+  <rect y="262" width="640" height="158" fill="url(#sea)"/>
+  <path d="M0 262 L118 196 L212 262 Z" fill="#2B3A67" opacity="0.55"/>
+  <path d="M470 262 L560 214 L640 262 Z" fill="#2B3A67" opacity="0.45"/>
+  <g stroke="#FFE9B0" stroke-width="4" opacity="0.35">
+    <line x1="330" y1="300" x2="470" y2="300"/>
+    <line x1="300" y1="330" x2="500" y2="330"/>
+    <line x1="340" y1="360" x2="450" y2="360"/>
+  </g>
+</svg>
