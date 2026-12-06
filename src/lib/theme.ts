@@ -10,9 +10,10 @@ export const BLOCK_COLORS = {
   humanbody: '#7B2CBF',
   sat: '#2563EB',
   model: '#14B8A6',
+  object: '#65A30D',
 };
 
-export const CATEGORY_ORDER = ['Events', 'Control', 'Display', 'Media', 'Image Processing', 'Segmentation', 'Human Body', 'SAT', 'Model'];
+export const CATEGORY_ORDER = ['Events', 'Control', 'Display', 'Media', 'Image Processing', 'Segmentation', 'Human Body', 'SAT', 'Model', 'Object'];
 
 export const CATEGORY_COLORS = [
   BLOCK_COLORS.events,
@@ -24,6 +25,7 @@ export const CATEGORY_COLORS = [
   BLOCK_COLORS.humanbody,
   BLOCK_COLORS.sat,
   BLOCK_COLORS.model,
+  BLOCK_COLORS.object,
 ];
 
 export const milkTheme = Blockly.Theme.defineTheme('milklab', {
@@ -75,6 +77,11 @@ export const milkTheme = Blockly.Theme.defineTheme('milklab', {
       colourSecondary: '#0D9488',
       colourTertiary: '#0F766E',
     },
+    object_style: {
+      colourPrimary: '#65A30D',
+      colourSecondary: '#4D7C0F',
+      colourTertiary: '#3F6212',
+    },
   },
   categoryStyles: {
     events_category: { colour: '#FFBF00' },
@@ -86,6 +93,7 @@ export const milkTheme = Blockly.Theme.defineTheme('milklab', {
     humanbody_category: { colour: '#7B2CBF' },
     sat_category: { colour: '#2563EB' },
     model_category: { colour: '#14B8A6' },
+    object_category: { colour: '#65A30D' },
   },
   componentStyles: {
     workspaceBackgroundColour: '#FAF8F3',

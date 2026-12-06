@@ -321,6 +321,244 @@ export function getHandSign(handIndex: number = 0): string {
   return 'unknown';
 }
 
+
+// ---- Face (MediaPipe Face Landmarker via CDN) ----
+
+export type FaceBox = { x: number; y: number; width: number; height: number };
+export type FacePoint = { name: string; x: number; y: number; z: number };
+export type FaceResult = {
+  landmarks: FacePoint[];
+  box: FaceBox;
+  score: number;
+};
+
+export const FACE_POINTS = [
+  'face_center',
+  'left_eye',
+  'right_eye',
+  'nose_tip',
+  'mouth_left',
+  'mouth_right',
+  'left_ear',
+  'right_ear',
+  'chin',
+  'forehead',
+] as const;
+
+const FACE_POINT_INDEX: Record<string, number> = {
+  face_center: 1,
+  left_eye: 468, // iris center if available else fallback below
+  right_eye: 473,
+  nose_tip: 4,
+  mouth_left: 61,
+  mouth_right: 291,
+  left_ear: 234,
+  right_ear: 454,
+  chin: 152,
+  forehead: 10,
+};
+const FACE_POINT_FALLBACK: Record<string, number> = {
+  left_eye: 33,
+  right_eye: 263,
+};
+
+let faceLandmarker: any = null;
+let faceLoading = false;
+let faceLoaded = false;
+let faceResults: FaceResult[] = [];
+let rememberedFace: number[] | null = null;
+
+async function loadFaceModel(): Promise<void> {
+  if (faceLoaded) return;
+  if (faceLoading) {
+    while (faceLoading) await new Promise((r) => setTimeout(r, 100));
+    return;
+  }
+  faceLoading = true;
+  try {
+    // @ts-ignore - loaded from CDN at runtime
+    const vision = await import(/* @vite-ignore */ 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14');
+    const fileset = await vision.FilesetResolver.forVisionTasks(
+      'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm',
+    );
+    faceLandmarker = await vision.FaceLandmarker.createFromOptions(fileset, {
+      baseOptions: {
+        modelAssetPath:
+          'https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task',
+      },
+      runningMode: 'IMAGE',
+      numFaces: 4,
+      outputFaceBlendshapes: false,
+      outputFacialTransformationMatrixes: false,
+    });
+    faceLoaded = true;
+  } catch (e) {
+    console.error('Failed to load face model:', e);
+  } finally {
+    faceLoading = false;
+  }
+}
+
+function faceBoxFromLandmarks(landmarks: any[], width: number, height: number): FaceBox {
+  let minX = 1, minY = 1, maxX = 0, maxY = 0;
+  for (const lm of landmarks) {
+    const x = lm.x;
+    const y = lm.y;
+    if (x < minX) minX = x;
+    if (y < minY) minY = y;
+    if (x > maxX) maxX = x;
+    if (y > maxY) maxY = y;
+  }
+  minX = Math.max(0, minX) * width;
+  minY = Math.max(0, minY) * height;
+  maxX = Math.min(1, maxX) * width;
+  maxY = Math.min(1, maxY) * height;
+  return { x: minX, y: minY, width: Math.max(0, maxX - minX), height: Math.max(0, maxY - minY) };
+}
+
+function pickFacePoint(landmarks: any[], name: string, width: number, height: number): FacePoint {
+  const idx = FACE_POINT_INDEX[name] ?? FACE_POINT_FALLBACK[name] ?? 1;
+  const lm = landmarks[idx] || landmarks[FACE_POINT_FALLBACK[name] ?? 1] || landmarks[1] || { x: 0, y: 0, z: 0 };
+  return { name, x: lm.x * width, y: lm.y * height, z: lm.z ?? 0 };
+}
+
+function faceDescriptor(landmarks: any[]): number[] {
+  // Simple normalized landmark descriptor for basic same-face matching.
+  const keys = [1, 33, 263, 61, 291, 199, 10, 152, 234, 454, 94, 324, 2, 168];
+  const base = landmarks[1] || { x: 0, y: 0, z: 0 };
+  const left = landmarks[234] || base;
+  const right = landmarks[454] || base;
+  const scale = Math.max(0.0001, Math.hypot(right.x - left.x, right.y - left.y));
+  const out: number[] = [];
+  for (const i of keys) {
+    const lm = landmarks[i] || base;
+    out.push((lm.x - base.x) / scale, (lm.y - base.y) / scale, (lm.z ?? 0) / scale);
+  }
+  return out;
+}
+
+function descriptorDistance(a: number[], b: number[]): number {
+  const n = Math.min(a.length, b.length);
+  if (!n) return 999;
+  let sum = 0;
+  for (let i = 0; i < n; i++) {
+    const d = a[i] - b[i];
+    sum += d * d;
+  }
+  return Math.sqrt(sum / n);
+}
+
+export async function analyzeFace(
+  source: HTMLImageElement | HTMLVideoElement | HTMLCanvasElement,
+): Promise<FaceResult[]> {
+  if (!faceLandmarker) await loadFaceModel();
+  if (!faceLandmarker) return [];
+  const width = (source as any).videoWidth || (source as any).naturalWidth || (source as any).width || 0;
+  const height = (source as any).videoHeight || (source as any).naturalHeight || (source as any).height || 0;
+  if (!width || !height) return [];
+  const result = faceLandmarker.detect(source);
+  const faces = result.faceLandmarks || [];
+  faceResults = faces.map((landmarks: any[]) => {
+    const named = FACE_POINTS.map((name) => pickFacePoint(landmarks, name, width, height));
+    // include all landmarks too for anatomy/generic access
+    const all = landmarks.map((lm: any, i: number) => ({ name: `p${i}`, x: lm.x * width, y: lm.y * height, z: lm.z ?? 0 }));
+    return {
+      landmarks: [...named, ...all],
+      box: faceBoxFromLandmarks(landmarks, width, height),
+      score: 1,
+    };
+  });
+  return faceResults;
+}
+
+export function getFaceCount(): number {
+  return faceResults.length;
+}
+
+export function getFaceBox(index = 0): FaceBox | null {
+  return faceResults[index]?.box ?? null;
+}
+
+export function getFacePoint(name: string, index = 0): FacePoint | null {
+  const face = faceResults[index];
+  if (!face) return null;
+  return face.landmarks.find((p) => p.name === name) ?? null;
+}
+
+export function rememberFace(index = 0): boolean {
+  const face = faceResults[index];
+  if (!face) return false;
+  // Recompute descriptor from raw landmark list if possible by using stored pN points
+  const raw = face.landmarks.filter((p) => p.name.startsWith('p')).map((p) => ({ x: p.x, y: p.y, z: p.z }));
+  if (raw.length < 100) return false;
+  // normalize to 0..1-ish using box
+  const b = face.box;
+  const scale = Math.max(1, b.width);
+  const norm = raw.map((p) => ({ x: (p.x - b.x) / scale, y: (p.y - b.y) / scale, z: p.z / scale }));
+  rememberedFace = faceDescriptor(norm as any);
+  return true;
+}
+
+export function clearRememberedFace(): void {
+  rememberedFace = null;
+}
+
+export function hasRememberedFace(): boolean {
+  return rememberedFace !== null;
+}
+
+export function getFaceMatchScore(index = 0): number {
+  const face = faceResults[index];
+  if (!face || !rememberedFace) return 0;
+  const raw = face.landmarks.filter((p) => p.name.startsWith('p')).map((p) => ({ x: p.x, y: p.y, z: p.z }));
+  if (raw.length < 100) return 0;
+  const b = face.box;
+  const scale = Math.max(1, b.width);
+  const norm = raw.map((p) => ({ x: (p.x - b.x) / scale, y: (p.y - b.y) / scale, z: p.z / scale }));
+  const dist = descriptorDistance(faceDescriptor(norm as any), rememberedFace);
+  // Convert distance to 0..1 score (lower distance = better).
+  const score = Math.max(0, Math.min(1, 1 - dist / 0.35));
+  return Math.round(score * 100) / 100;
+}
+
+export function isSameFace(index = 0, threshold = 0.75): boolean {
+  if (!rememberedFace) return false;
+  return getFaceMatchScore(index) >= threshold;
+}
+
+export function drawFaceOverlay(
+  canvas: HTMLCanvasElement,
+  faces: FaceResult[] = faceResults,
+): void {
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return;
+  ctx.save();
+  ctx.strokeStyle = '#00FF88';
+  ctx.lineWidth = 2;
+  ctx.fillStyle = '#00FF88';
+  ctx.font = '12px sans-serif';
+  for (let i = 0; i < faces.length; i++) {
+    const f = faces[i];
+    ctx.strokeRect(f.box.x, f.box.y, f.box.width, f.box.height);
+    ctx.fillText(`Face ${i + 1}`, f.box.x + 4, Math.max(12, f.box.y - 4));
+    const eyes = ['left_eye', 'right_eye', 'nose_tip', 'mouth_left', 'mouth_right'];
+    for (const name of eyes) {
+      const p = f.landmarks.find((x) => x.name === name);
+      if (!p) continue;
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, 3, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+  ctx.restore();
+}
+
+export function clearVisionResults(): void {
+  poseResults = [];
+  handResults = [];
+  faceResults = [];
+}
+
 // ---- Drawing helpers (for preview overlay) ----
 
 export function drawPoseOverlay(

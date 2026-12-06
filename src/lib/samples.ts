@@ -3,6 +3,8 @@ export type Sample = {
   name: string;
   url: string;
   builtin: boolean;
+  /** Packaged picture that should also appear in the `load image` dropdown. */
+  listed?: boolean;
 };
 
 export type VideoClip = {
@@ -22,8 +24,43 @@ const BUILTIN: Sample[] = [
   { id: 'fruit', name: 'Fruit', url: 'samples/fruit.svg', builtin: true },
 ];
 
+/** Ready-to-use leaf photos for the object-detection lessons. */
+const LEAF_SAMPLES: Sample[] = [
+  {
+    id: 'leaf-1',
+    name: 'Leaf 1 · spots',
+    url: 'sample_image/Leaf/1000767738.jpg',
+    builtin: true,
+    listed: true,
+  },
+  {
+    id: 'leaf-2',
+    name: 'Leaf 2 · dark patches',
+    url: 'sample_image/Leaf/1000767739.jpg',
+    builtin: true,
+    listed: true,
+  },
+  {
+    id: 'leaf-3',
+    name: 'Leaf 3 · holes',
+    url: 'sample_image/Leaf/1000767740.jpg',
+    builtin: true,
+    listed: true,
+  },
+  {
+    id: 'leaf-4',
+    name: 'Leaf 4 · curled',
+    url: 'sample_image/Leaf/1000767741.jpg',
+    builtin: true,
+    listed: true,
+  },
+];
+
 const uploaded: Sample[] = [];
 const clips: VideoClip[] = [];
+
+/** How many browsed/snapshot images the `load image` list keeps. */
+const MAX_UPLOADS = 5;
 const listeners = new Set<() => void>();
 
 function emit() {
@@ -36,7 +73,7 @@ export function onSamplesChanged(fn: () => void) {
 }
 
 export function getSamples(): Sample[] {
-  return [...BUILTIN, ...uploaded];
+  return [...BUILTIN, ...LEAF_SAMPLES, ...uploaded];
 }
 
 export function getSample(id: string): Sample | undefined {
@@ -63,12 +100,21 @@ export function addSnapshotSample(dataUrl: string, name: string): Sample {
     builtin: false,
   };
   uploaded.push(sample);
+  trimUploads();
   emit();
   return sample;
 }
 
 export function pickRandomSample(): Sample {
   return BUILTIN[Math.floor(Math.random() * BUILTIN.length)];
+}
+
+/** Keep only the newest few uploads so the `load image` list stays short. */
+function trimUploads() {
+  while (uploaded.length > MAX_UPLOADS) {
+    const old = uploaded.shift();
+    if (old && old.url.startsWith('blob:')) URL.revokeObjectURL(old.url);
+  }
 }
 
 function uid(prefix: string) {
@@ -84,6 +130,7 @@ export async function addImageUpload(file: File): Promise<Sample> {
     builtin: false,
   };
   uploaded.push(sample);
+  trimUploads();
   emit();
   return sample;
 }

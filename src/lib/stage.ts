@@ -104,6 +104,22 @@ class Stage {
     this.emit();
   }
 
+  /** Repaint the current frame, removing any transient overlay drawing. */
+  redraw() {
+    if (!this.frame) return;
+    this.frameCtx.putImageData(this.frame, 0, 0);
+    this.emit();
+  }
+
+  /** A clean canvas copy of the current frame, without any overlay drawing. */
+  cleanFrameCanvas() {
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.max(1, this.width);
+    canvas.height = Math.max(1, this.height);
+    if (this.frame) canvas.getContext('2d')?.putImageData(this.frame, 0, 0);
+    return canvas;
+  }
+
   /** Notify subscribers that the visible canvas changed (e.g. detection overlay). */
   refresh() {
     this.emit();

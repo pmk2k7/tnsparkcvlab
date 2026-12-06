@@ -5,7 +5,21 @@ import {
   POSE_LANDMARKS,
   HAND_FINGER_LABELS,
   HAND_FINGERS,
+  FACE_POINTS,
 } from './humanbody';
+
+const FACE_POINT_LABELS: Record<string, string> = {
+  face_center: 'Face Center',
+  left_eye: 'Left Eye',
+  right_eye: 'Right Eye',
+  nose_tip: 'Nose Tip',
+  mouth_left: 'Mouth Left',
+  mouth_right: 'Mouth Right',
+  left_ear: 'Left Ear',
+  right_ear: 'Right Ear',
+  chin: 'Chin',
+  forehead: 'Forehead',
+};
 import {
   addImageUpload,
   addVideoUpload,
@@ -13,6 +27,8 @@ import {
   getVideos,
   loadImageElement,
 } from './samples';
+import { detectorState, COCO_LABELS } from './detector';
+import { WEATHER_METRICS } from './weather';
 
 export const CONDITIONS: [string, string][] = [
   ['image is loaded', 'image_loaded'],
@@ -20,6 +36,24 @@ export const CONDITIONS: [string, string][] = [
   ['never', 'never'],
   ['timer > 3 s', 'timer3'],
 ];
+
+const DRAW_COLOURS: [string, string][] = [
+  ['white', '#FFFFFF'],
+  ['red', '#EF4444'],
+  ['green', '#22C55E'],
+  ['blue', '#3B82F6'],
+  ['yellow', '#EAB308'],
+  ['orange', '#F97316'],
+  ['pink', '#EC4899'],
+  ['cyan', '#06B6D4'],
+];
+
+function shadowNumber(block: Blockly.Block, input: string, value: number) {
+  block.getInput(input)?.connection?.setShadowState({
+    type: 'math_number',
+    fields: { NUM: value },
+  });
+}
 
 function imageOptions(): [string, string][] {
   const opts: [string, string][] = getSamples()
@@ -35,8 +69,29 @@ function videoOptions(): [string, string][] {
   return opts;
 }
 
-function attachFilePicker(field: Blockly.FieldDropdown, kind: 'image' | 'video') {
-  field.setValidator((newValue) => {
+function objectLabelOptions(): [string, string][] {
+  const labels = detectorState.getLabels();
+  const options: [string, string][] = [['any', 'any']];
+  // Before a model is loaded, offer the built-in COCO names so common labels
+  // (traffic light, person, car…) can be picked straight away.
+  for (const label of labels.length ? labels : COCO_LABELS) {
+    if (label === 'any') continue;
+    options.push([label, label]);
+  }
+  return options;
+}
+
+/** Dropdown that reads the labels of whichever object model is loaded. */
+function objectLabelMenu(this: Blockly.FieldDropdown): [string, string][] {
+  const options = objectLabelOptions();
+  const current = this.getValue();
+  if (current && !options.some(([, value]) => value === current)) {
+    options.push([current, current]);
+  }
+  return options;
+}
+
+function attachFilePicker(field: Blockly.FieldDropdown, kind: 'image' | 'video') {  field.setValidator((newValue) => {
     if (newValue !== '__browse__') return newValue;
 
     const input = document.createElement('input');
@@ -470,6 +525,111 @@ Blockly.common.defineBlocks({
     },
   },
 
+  hb_analyze_face: {
+    init(this: Blockly.Block) {
+      this.appendDummyInput().appendField('analyze face');
+      this.setPreviousStatement(true, null);
+      this.setNextStatement(true, null);
+      this.setStyle('humanbody_style');
+      this.setTooltip('Detect faces and face points (eyes, nose, mouth) from the current image/camera frame.');
+    },
+  },
+  hb_face_count: {
+    init(this: Blockly.Block) {
+      this.appendDummyInput().appendField('# faces');
+      this.setOutput(true, 'Number');
+      this.setStyle('humanbody_style');
+      this.setTooltip('Number of faces detected.');
+    },
+  },
+  hb_face_x: {
+    init(this: Blockly.Block) {
+      this.appendDummyInput().appendField('face x');
+      this.setOutput(true, 'Number');
+      this.setStyle('humanbody_style');
+      this.setTooltip('X position of the first detected face box.');
+    },
+  },
+  hb_face_y: {
+    init(this: Blockly.Block) {
+      this.appendDummyInput().appendField('face y');
+      this.setOutput(true, 'Number');
+      this.setStyle('humanbody_style');
+      this.setTooltip('Y position of the first detected face box.');
+    },
+  },
+  hb_face_w: {
+    init(this: Blockly.Block) {
+      this.appendDummyInput().appendField('face width');
+      this.setOutput(true, 'Number');
+      this.setStyle('humanbody_style');
+      this.setTooltip('Width of the first detected face box.');
+    },
+  },
+  hb_face_h: {
+    init(this: Blockly.Block) {
+      this.appendDummyInput().appendField('face height');
+      this.setOutput(true, 'Number');
+      this.setStyle('humanbody_style');
+      this.setTooltip('Height of the first detected face box.');
+    },
+  },
+  hb_face_point_x: {
+    init(this: Blockly.Block) {
+      this.appendDummyInput()
+        .appendField('face point x of')
+        .appendField(new Blockly.FieldDropdown(FACE_POINTS.map((name) => [FACE_POINT_LABELS[name] || name, name])), 'POINT');
+      this.setOutput(true, 'Number');
+      this.setStyle('humanbody_style');
+      this.setTooltip('X position of a face point (eye, nose, mouth, etc.).');
+    },
+  },
+  hb_face_point_y: {
+    init(this: Blockly.Block) {
+      this.appendDummyInput()
+        .appendField('face point y of')
+        .appendField(new Blockly.FieldDropdown(FACE_POINTS.map((name) => [FACE_POINT_LABELS[name] || name, name])), 'POINT');
+      this.setOutput(true, 'Number');
+      this.setStyle('humanbody_style');
+      this.setTooltip('Y position of a face point (eye, nose, mouth, etc.).');
+    },
+  },
+  hb_face_remember: {
+    init(this: Blockly.Block) {
+      this.appendDummyInput().appendField('remember face');
+      this.setPreviousStatement(true, null);
+      this.setNextStatement(true, null);
+      this.setStyle('humanbody_style');
+      this.setTooltip('Remember the first detected face for later comparison.');
+    },
+  },
+  hb_face_clear_memory: {
+    init(this: Blockly.Block) {
+      this.appendDummyInput().appendField('clear remembered face');
+      this.setPreviousStatement(true, null);
+      this.setNextStatement(true, null);
+      this.setStyle('humanbody_style');
+      this.setTooltip('Forget the remembered face.');
+    },
+  },
+  hb_face_is_same: {
+    init(this: Blockly.Block) {
+      this.appendDummyInput().appendField('is same face?');
+      this.setOutput(true, 'Boolean');
+      this.setStyle('humanbody_style');
+      this.setTooltip('True when the detected face matches the remembered face.');
+    },
+  },
+  hb_face_match: {
+    init(this: Blockly.Block) {
+      this.appendDummyInput().appendField('face match score');
+      this.setOutput(true, 'Number');
+      this.setStyle('humanbody_style');
+      this.setTooltip('How similar the detected face is to the remembered face (0 to 1).');
+    },
+  },
+
+
   /* Value-input control blocks — let reporter / boolean blocks plug in */
   control_if_value: {
     init(this: Blockly.Block) {
@@ -502,14 +662,127 @@ Blockly.common.defineBlocks({
     },
   },
 
-  /* Display blocks — draw results onto the preview stage */
-  display_value: {
+  logic_and: {
     init(this: Blockly.Block) {
-      this.appendValueInput('VALUE').appendField('show');
+      this.appendValueInput('A').setCheck('Boolean');
+      this.appendValueInput('B').setCheck('Boolean').appendField('and');
+      this.setOutput(true, 'Boolean');
+      this.setInputsInline(true);
+      this.setStyle('control_style');
+      this.setTooltip('True when both conditions are true. Nest to check 3 or more conditions.');
+    },
+  },
+  logic_or: {
+    init(this: Blockly.Block) {
+      this.appendValueInput('A').setCheck('Boolean');
+      this.appendValueInput('B').setCheck('Boolean').appendField('or');
+      this.setOutput(true, 'Boolean');
+      this.setInputsInline(true);
+      this.setStyle('control_style');
+      this.setTooltip('True when any one condition is true. Nest to check 3 or more conditions.');
+    },
+  },
+  logic_not: {
+    init(this: Blockly.Block) {
+      this.appendValueInput('BOOL').setCheck('Boolean').appendField('not');
+      this.setOutput(true, 'Boolean');
+      this.setInputsInline(true);
+      this.setStyle('control_style');
+      this.setTooltip('True when the condition is false.');
+    },
+  },
+
+  /* Display blocks - draw results onto the preview stage */
+  display_text: {
+    init(this: Blockly.Block) {
+      this.appendDummyInput()
+        .appendField('"')
+        .appendField(new Blockly.FieldTextInput(''), 'TEXT')
+        .appendField('"');
+      this.setOutput(true, 'String');
+      this.setStyle('display_style');
+      this.setTooltip('Type any text to show or join with values.');
+    },
+  },
+  display_value: {
+    init(this: any) {
+      this.itemCount_ = 1;
       this.setPreviousStatement(true, null);
       this.setNextStatement(true, null);
       this.setStyle('display_style');
-      this.setTooltip('Show the connected value on the preview screen.');
+      this.setTooltip('Show value(s) or text on the preview screen. Click + to add more.');
+      this.updateShape_();
+    },
+    mutationToDom(this: any) {
+      const container = Blockly.utils.xml.createElement('mutation');
+      container.setAttribute('items', String(this.itemCount_ ?? 1));
+      return container;
+    },
+    domToMutation(this: any, xml: Element) {
+      this.itemCount_ = Math.max(1, parseInt(xml.getAttribute('items') || '1', 10) || 1);
+      this.updateShape_();
+    },
+    saveExtraState(this: any) {
+      return { itemCount: this.itemCount_ ?? 1 };
+    },
+    loadExtraState(this: any, state: any) {
+      this.itemCount_ = Math.max(1, Number(state?.itemCount) || 1);
+      this.updateShape_();
+    },
+    addItem_(this: any) {
+      if ((this.itemCount_ ?? 1) >= 6) return;
+      this.itemCount_ = (this.itemCount_ ?? 1) + 1;
+      this.updateShape_();
+    },
+    removeItem_(this: any) {
+      if ((this.itemCount_ ?? 1) <= 1) return;
+      this.itemCount_ = (this.itemCount_ ?? 1) - 1;
+      this.updateShape_();
+    },
+    updateShape_(this: any) {
+      const count = Math.max(1, this.itemCount_ ?? 1);
+      // Add missing inputs.
+      for (let j = 0; j < count; j++) {
+        const name = 'VALUE' + (j === 0 ? '' : j);
+        if (!this.getInput(name)) {
+          const input = this.appendValueInput(name);
+          if (j === 0) input.appendField('show');
+        }
+      }
+      // Remove extra inputs from the end.
+      for (let j = count; ; j++) {
+        const name = 'VALUE' + (j === 0 ? '' : j);
+        if (!this.getInput(name)) break;
+        this.removeInput(name);
+      }
+
+      if (this.getInput('ADD_ROW')) this.removeInput('ADD_ROW');
+      const add = this.appendDummyInput('ADD_ROW');
+      add.appendField(
+        new Blockly.FieldImage(
+          'data:image/svg+xml;utf8,' +
+            encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16"><circle cx="8" cy="8" r="7" fill="#0f766e"/><path d="M8 4v8M4 8h8" stroke="white" stroke-width="1.8" stroke-linecap="round"/></svg>'),
+          16,
+          16,
+          '+',
+          () => this.addItem_(),
+        ),
+      );
+      if (count > 1) {
+        add.appendField(
+          new Blockly.FieldImage(
+            'data:image/svg+xml;utf8,' +
+              encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16"><circle cx="8" cy="8" r="7" fill="#64748b"/><path d="M4 8h8" stroke="white" stroke-width="1.8" stroke-linecap="round"/></svg>'),
+            16,
+            16,
+            '-',
+            () => this.removeItem_(),
+          ),
+        );
+      }
+
+      // Keep ADD_ROW at the end.
+      if (this.getInput('ADD_ROW')) this.moveInputBefore('ADD_ROW', null);
     },
   },
   hb_show_fingers: {
@@ -519,6 +792,17 @@ Blockly.common.defineBlocks({
       this.setNextStatement(true, null);
       this.setStyle('humanbody_style');
       this.setTooltip('Show the number of raised fingers on the preview screen.');
+    },
+  },
+  hb_rock_paper_scissors: {
+    init(this: Blockly.Block) {
+      this.appendDummyInput().appendField('play rock paper scissors');
+      this.setPreviousStatement(true, null);
+      this.setNextStatement(true, null);
+      this.setStyle('humanbody_style');
+      this.setTooltip(
+        'Read the hand in front of the camera: fist = rock, two fingers = scissors, open palm = paper. The computer picks a move and the result appears on the preview.',
+      );
     },
   },
 });
@@ -555,7 +839,7 @@ Blockly.common.defineBlocks({
       this.setPreviousStatement(true, null);
       this.setNextStatement(true, null);
       this.setStyle('media_style');
-      this.setTooltip('Load a sample picture, or browse for one on your computer.');
+      this.setTooltip('Browse for a picture on your computer.');
     },
   },
   media_camera: {
@@ -707,6 +991,144 @@ Blockly.common.defineBlocks({
       this.setTooltip('Remove the cloud overlay from the SAT map.');
     },
   },
+  sat_weather_fetch: {
+    init(this: Blockly.Block) {
+      this.appendDummyInput().appendField('fetch 3-day weather at map centre');
+      this.setPreviousStatement(true, null);
+      this.setNextStatement(true, null);
+      this.setStyle('sat_style');
+      this.setTooltip(
+        'Download 72 hours of cloud cover, humidity, wind and rain from Open-Meteo for the current map centre.',
+      );
+    },
+  },
+  sat_weather_value: {
+    init(this: Blockly.Block) {
+      this.appendDummyInput()
+        .appendField('weather')
+        .appendField(new Blockly.FieldDropdown(WEATHER_METRICS), 'METRIC')
+        .appendField('at hour')
+        .appendField(new Blockly.FieldNumber(0, 0, 71, 1), 'HOUR');
+      this.setOutput(true, 'Number');
+      this.setStyle('sat_style');
+      this.setTooltip(
+        'Read one hourly value from the fetched 3-day forecast (hour 0 = today 00:00).',
+      );
+    },
+  },
+  sat_cloud_cover_show: {
+    init(this: Blockly.Block) {
+      this.appendValueInput('HOUR').setCheck('Number').appendField('show clouds at hour');
+      this.setPreviousStatement(true, null);
+      this.setNextStatement(true, null);
+      this.setStyle('sat_style');
+      this.setTooltip(
+        'Show the Open-Meteo cloud-cover value for one hour as a shaded patch at the map centre. This is a modelled value, not a satellite image.',
+      );
+      shadowNumber(this, 'HOUR', 0);
+    },
+  },
+  sat_cloud_cover_clear: {
+    init(this: Blockly.Block) {
+      this.appendDummyInput().appendField('clear cloud cover');
+      this.setPreviousStatement(true, null);
+      this.setNextStatement(true, null);
+      this.setStyle('sat_style');
+      this.setTooltip(
+        'Remove the cloud-cover patch. The stage cloud overlay (show clouds from stage) is not affected.',
+      );
+    },
+  },
+  sat_cloud_anim_start: {
+    init(this: Blockly.Block) {
+      this.appendValueInput('HOUR').setCheck('Number').appendField('animate clouds from hour');
+      this.appendValueInput('HOURS').setCheck('Number').appendField('for hours');
+      this.setPreviousStatement(true, null);
+      this.setNextStatement(true, null);
+      this.setStyle('sat_style');
+      this.setTooltip(
+        'Play the 3-day forecast: clouds move downwind hour by hour, with shade and size from the hourly cloud cover.',
+      );
+      shadowNumber(this, 'HOUR', 0);
+      shadowNumber(this, 'HOURS', 24);
+    },
+  },
+  sat_cloud_anim_stop: {
+    init(this: Blockly.Block) {
+      this.appendDummyInput().appendField('stop cloud animation');
+      this.setPreviousStatement(true, null);
+      this.setNextStatement(true, null);
+      this.setStyle('sat_style');
+      this.setTooltip('Stop the cloud animation and remove its trail.');
+    },
+  },
+  sat_cloud_satellite_show: {
+    init(this: Blockly.Block) {
+      this.appendDummyInput().appendField('show live satellite clouds');
+      this.setPreviousStatement(true, null);
+      this.setNextStatement(true, null);
+      this.setStyle('sat_style');
+      this.setTooltip(
+        'Fetch the latest real Himawari-9 infrared image from NASA GIBS and show only the cloud area. Zoom 8–9 shows the whole cloud cluster.',
+      );
+    },
+  },
+  sat_cloud_satellite_animate: {
+    init(this: Blockly.Block) {
+      this.appendValueInput('HOURS')
+        .setCheck('Number')
+        .appendField('animate satellite clouds for last hours');
+      this.appendValueInput('STEP')
+        .setCheck('Number')
+        .appendField('every minutes');
+      this.setPreviousStatement(true, null);
+      this.setNextStatement(true, null);
+      this.setStyle('sat_style');
+      this.setTooltip(
+        'Play real Himawari-9 satellite frames from the last hours. Long windows are sampled to at most 12 frames. Clouds move exactly where the satellite observed them, not by a forecast model.',
+      );
+      shadowNumber(this, 'HOURS', 6);
+      shadowNumber(this, 'STEP', 30);
+    },
+  },
+  sat_cloud_satellite_clear: {
+    init(this: Blockly.Block) {
+      this.appendDummyInput().appendField('clear satellite clouds');
+      this.setPreviousStatement(true, null);
+      this.setNextStatement(true, null);
+      this.setStyle('sat_style');
+      this.setTooltip('Remove the real satellite cloud overlay from the SAT map.');
+    },
+  },
+  sat_cloud_path_show: {
+    init(this: Blockly.Block) {
+      this.appendValueInput('HOUR').setCheck('Number').appendField('show where clouds go next from hour');
+      this.appendValueInput('HOURS')
+        .setCheck('Number')
+        .appendField('for hours');
+      this.appendValueInput('STEP')
+        .setCheck('Number')
+        .appendField('every minutes');
+      this.setPreviousStatement(true, null);
+      this.setNextStatement(true, null);
+      this.setStyle('sat_style');
+      this.setTooltip(
+        'Predict where the cloud cluster will move next. Uses real satellite frame motion when available; falls back to 700 hPa forecast wind. Shows path, time chips, and a details card.',
+      );
+      shadowNumber(this, 'HOUR', 0);
+      shadowNumber(this, 'HOURS', 3);
+      shadowNumber(this, 'STEP', 30);
+    },
+  },
+  sat_cloud_path_clear: {
+    init(this: Blockly.Block) {
+      this.appendDummyInput().appendField('clear cloud path');
+      this.setPreviousStatement(true, null);
+      this.setNextStatement(true, null);
+      this.setStyle('sat_style');
+      this.setTooltip('Remove the predicted cloud path and details card from the SAT map.');
+    },
+  },
 });
 
 /* ------------------------------------------------------------------ */
@@ -750,6 +1172,26 @@ Blockly.common.defineBlocks({
       this.setTooltip('Confidence of the last prediction, from 0 to 1.');
     },
   },
+  model_label_is: {
+    init(this: Blockly.Block) {
+      this.appendDummyInput()
+        .appendField('model label is')
+        .appendField(new Blockly.FieldTextInput('Class 1'), 'LABEL');
+      this.setOutput(true, 'Boolean');
+      this.setStyle('model_style');
+      this.setTooltip('True when the last predicted label matches this name (any model/class).');
+    },
+  },
+  model_confidence_above: {
+    init(this: Blockly.Block) {
+      this.appendDummyInput()
+        .appendField('model confidence >')
+        .appendField(new Blockly.FieldNumber(0.7, 0, 1, 0.01), 'VALUE');
+      this.setOutput(true, 'Boolean');
+      this.setStyle('model_style');
+      this.setTooltip('True when the last prediction confidence is above this value.');
+    },
+  },
   model_threshold: {
     init(this: Blockly.Block) {
       this.appendDummyInput()
@@ -770,6 +1212,339 @@ Blockly.common.defineBlocks({
       this.setNextStatement(true, null);
       this.setStyle('model_style');
       this.setTooltip('Vote across the last N frames so the label stays steady.');
+    },
+  },
+});
+
+/* ------------------------------------------------------------------ */
+/* Object detection blocks                                             */
+/* ------------------------------------------------------------------ */
+
+Blockly.common.defineBlocks({
+  object_load: {
+    init(this: Blockly.Block) {
+      this.appendDummyInput()
+        .appendField('object load')
+        .appendField(
+          new Blockly.FieldDropdown([
+            ['COCO-SSD', 'coco'],
+            ['Custom TFJS', 'tfjs'],
+          ]),
+          'KIND',
+        )
+        .appendField(new Blockly.FieldTextInput(''), 'URL');
+      this.setPreviousStatement(true, null);
+      this.setNextStatement(true, null);
+      this.setStyle('object_style');
+      this.setTooltip(
+        'Load the built-in COCO-SSD model, or a custom TFJS detector from a model.json / folder URL.',
+      );
+    },
+  },
+  object_detect: {
+    init(this: Blockly.Block) {
+      this.appendDummyInput().appendField('detect objects');
+      this.setPreviousStatement(true, null);
+      this.setNextStatement(true, null);
+      this.setStyle('object_style');
+      this.setTooltip('Find every object in the current preview frame and cache the boxes.');
+    },
+  },
+  object_draw: {
+    init(this: Blockly.Block) {
+      this.appendDummyInput()
+        .appendField('draw boxes')
+        .appendField(
+          new Blockly.FieldDropdown([
+            ['on', 'on'],
+            ['off', 'off'],
+          ]),
+          'STATE',
+        );
+      this.setPreviousStatement(true, null);
+      this.setNextStatement(true, null);
+      this.setStyle('object_style');
+      this.setTooltip('Show or hide the detection rectangles on the preview.');
+    },
+  },
+  object_threshold: {
+    init(this: Blockly.Block) {
+      this.appendDummyInput()
+        .appendField('object confidence above')
+        .appendField(new Blockly.FieldNumber(0.35, 0.05, 0.95, 0.05), 'VALUE');
+      this.setPreviousStatement(true, null);
+      this.setNextStatement(true, null);
+      this.setStyle('object_style');
+      this.setTooltip(
+        'Only keep object detections at or above this confidence (0–1). Lower it if a real model shows no boxes.',
+      );
+    },
+  },
+  object_count: {
+    init(this: Blockly.Block) {
+      this.appendDummyInput()
+        .appendField('object count')
+        .appendField(new Blockly.FieldDropdown(objectLabelMenu), 'LABEL');
+      this.setOutput(true, 'Number');
+      this.setStyle('object_style');
+      this.setTooltip('How many objects of this label were detected (any = all objects).');
+    },
+  },
+  object_summary: {
+    init(this: Blockly.Block) {
+      this.appendDummyInput().appendField('counts of each object');
+      this.setOutput(true, 'String');
+      this.setStyle('object_style');
+      this.setTooltip(
+        'A text list of how many boxes were found for each label, e.g. "Leaf Blast x2, Tungro x1".',
+      );
+    },
+  },
+  object_types: {
+    init(this: Blockly.Block) {
+      this.appendDummyInput().appendField('number of object types');
+      this.setOutput(true, 'Number');
+      this.setStyle('object_style');
+      this.setTooltip('How many different labels were detected (e.g. 2 diseases).');
+    },
+  },
+  object_x: {
+    init(this: Blockly.Block) {
+      this.appendDummyInput()
+        .appendField('object x')
+        .appendField(new Blockly.FieldDropdown(objectLabelMenu), 'LABEL');
+      this.setOutput(true, 'Number');
+      this.setStyle('object_style');
+      this.setTooltip('Left edge of the best matching box, in preview pixels.');
+    },
+  },
+  object_y: {
+    init(this: Blockly.Block) {
+      this.appendDummyInput()
+        .appendField('object y')
+        .appendField(new Blockly.FieldDropdown(objectLabelMenu), 'LABEL');
+      this.setOutput(true, 'Number');
+      this.setStyle('object_style');
+      this.setTooltip('Top edge of the best matching box, in preview pixels.');
+    },
+  },
+  object_w: {
+    init(this: Blockly.Block) {
+      this.appendDummyInput()
+        .appendField('object width')
+        .appendField(new Blockly.FieldDropdown(objectLabelMenu), 'LABEL');
+      this.setOutput(true, 'Number');
+      this.setStyle('object_style');
+      this.setTooltip('Width of the best matching box, in preview pixels.');
+    },
+  },
+  object_h: {
+    init(this: Blockly.Block) {
+      this.appendDummyInput()
+        .appendField('object height')
+        .appendField(new Blockly.FieldDropdown(objectLabelMenu), 'LABEL');
+      this.setOutput(true, 'Number');
+      this.setStyle('object_style');
+      this.setTooltip('Height of the best matching box, in preview pixels.');
+    },
+  },
+  object_confidence: {
+    init(this: Blockly.Block) {
+      this.appendDummyInput()
+        .appendField('object confidence')
+        .appendField(new Blockly.FieldDropdown(objectLabelMenu), 'LABEL');
+      this.setOutput(true, 'Number');
+      this.setStyle('object_style');
+      this.setTooltip('Confidence of the best matching box, from 0 to 1.');
+    },
+  },
+  object_label: {
+    init(this: Blockly.Block) {
+      this.appendDummyInput()
+        .appendField('object label')
+        .appendField(new Blockly.FieldDropdown(objectLabelMenu), 'LABEL');
+      this.setOutput(true, 'String');
+      this.setStyle('object_style');
+      this.setTooltip('Name of the best matching detection (e.g. the disease name).');
+    },
+  },
+  object_colour: {
+    init(this: Blockly.Block) {
+      this.appendDummyInput()
+        .appendField('colour of object')
+        .appendField(new Blockly.FieldDropdown(objectLabelMenu), 'LABEL');
+      this.setOutput(true, 'String');
+      this.setStyle('object_style');
+      this.setTooltip(
+        'Reads the brightest coloured pixels inside the best matching box: red, orange, yellow, green, cyan, blue, purple, pink, white, grey, dark or unknown.',
+      );
+    },
+  },
+  object_signal: {
+    init(this: Blockly.Block) {
+      this.appendDummyInput()
+        .appendField('traffic signal of object')
+        .appendField(new Blockly.FieldDropdown(objectLabelMenu), 'LABEL');
+      this.setOutput(true, 'String');
+      this.setStyle('object_style');
+      this.setTooltip(
+        'Turns the colour inside the best matching box into RED, YELLOW, GREEN or UNKNOWN.',
+      );
+    },
+  },
+  object_found: {
+    init(this: Blockly.Block) {
+      this.appendDummyInput()
+        .appendField('object found')
+        .appendField(new Blockly.FieldDropdown(objectLabelMenu), 'LABEL')
+        .appendField('?');
+      this.setOutput(true, 'Boolean');
+      this.setStyle('object_style');
+      this.setTooltip('True when at least one object with this label was detected.');
+    },
+  },
+  object_crop: {
+    init(this: Blockly.Block) {
+      this.appendDummyInput()
+        .appendField('crop object')
+        .appendField(new Blockly.FieldDropdown(objectLabelMenu), 'LABEL');
+      this.setPreviousStatement(true, null);
+      this.setNextStatement(true, null);
+      this.setStyle('object_style');
+      this.setTooltip(
+        'Cut out the best matching detection so later model / image blocks work on just that object.',
+      );
+    },
+  },
+});
+
+/* ------------------------------------------------------------------ */
+/* Leaf disease spot blocks                                            */
+/* ------------------------------------------------------------------ */
+
+Blockly.common.defineBlocks({
+  spots_find: {
+    init(this: Blockly.Block) {
+      this.appendDummyInput()
+        .appendField('find disease spots')
+        .appendField('min size %')
+        .appendField(new Blockly.FieldNumber(0.3, 0.05, 5, 0.05), 'MIN');
+      this.setPreviousStatement(true, null);
+      this.setNextStatement(true, null);
+      this.setStyle('object_style');
+      this.setTooltip(
+        'Finds brown / yellow / dark diseased patches on the leaf and boxes each one. Colour-based: keep the leaf on a plain background and fill most of the picture.',
+      );
+    },
+  },
+  spots_draw: {
+    init(this: Blockly.Block) {
+      this.appendDummyInput()
+        .appendField('draw spot boxes')
+        .appendField(
+          new Blockly.FieldDropdown([
+            ['on', 'on'],
+            ['off', 'off'],
+          ]),
+          'STATE',
+        );
+      this.setPreviousStatement(true, null);
+      this.setNextStatement(true, null);
+      this.setStyle('object_style');
+      this.setTooltip('Show or hide the disease-spot rectangles on the preview.');
+    },
+  },
+  spots_count: {
+    init(this: Blockly.Block) {
+      this.appendDummyInput().appendField('number of disease spots');
+      this.setOutput(true, 'Number');
+      this.setStyle('object_style');
+      this.setTooltip('How many diseased patches were found by the last "find disease spots" block.');
+    },
+  },
+  spots_area: {
+    init(this: Blockly.Block) {
+      this.appendDummyInput().appendField('diseased area %');
+      this.setOutput(true, 'Number');
+      this.setStyle('object_style');
+      this.setTooltip('Percentage of the leaf covered by the detected diseased patches.');
+    },
+  },
+});
+
+/* ------------------------------------------------------------------ */
+/* Drawing blocks (Display)                                            */
+/* ------------------------------------------------------------------ */
+
+function addColourAndThickness(block: Blockly.Block) {
+  block
+    .appendDummyInput()
+    .appendField('colour')
+    .appendField(new Blockly.FieldDropdown(DRAW_COLOURS), 'COLOUR')
+    .appendField('thickness')
+    .appendField(new Blockly.FieldNumber(2, 1, 20, 1), 'THICKNESS');
+}
+
+Blockly.common.defineBlocks({
+  display_draw_box: {
+    init(this: Blockly.Block) {
+      this.appendDummyInput().appendField('draw box');
+      this.appendValueInput('X').setCheck('Number').appendField('x');
+      this.appendValueInput('Y').setCheck('Number').appendField('y');
+      this.appendValueInput('W').setCheck('Number').appendField('width');
+      this.appendValueInput('H').setCheck('Number').appendField('height');
+      addColourAndThickness(this);
+      this.setPreviousStatement(true, null);
+      this.setNextStatement(true, null);
+      this.setStyle('display_style');
+      this.setTooltip('Draw a rectangle on the preview. Plug object x / y / width / height into it.');
+      shadowNumber(this, 'X', 10);
+      shadowNumber(this, 'Y', 10);
+      shadowNumber(this, 'W', 100);
+      shadowNumber(this, 'H', 100);
+    },
+  },
+  display_draw_line: {
+    init(this: Blockly.Block) {
+      this.appendDummyInput().appendField('draw line');
+      this.appendValueInput('X1').setCheck('Number').appendField('x1');
+      this.appendValueInput('Y1').setCheck('Number').appendField('y1');
+      this.appendValueInput('X2').setCheck('Number').appendField('x2');
+      this.appendValueInput('Y2').setCheck('Number').appendField('y2');
+      addColourAndThickness(this);
+      this.setPreviousStatement(true, null);
+      this.setNextStatement(true, null);
+      this.setStyle('display_style');
+      this.setTooltip('Draw a straight line between two points on the preview.');
+      shadowNumber(this, 'X1', 10);
+      shadowNumber(this, 'Y1', 10);
+      shadowNumber(this, 'X2', 200);
+      shadowNumber(this, 'Y2', 200);
+    },
+  },
+  display_draw_circle: {
+    init(this: Blockly.Block) {
+      this.appendDummyInput().appendField('draw circle');
+      this.appendValueInput('X').setCheck('Number').appendField('x');
+      this.appendValueInput('Y').setCheck('Number').appendField('y');
+      this.appendValueInput('R').setCheck('Number').appendField('radius');
+      addColourAndThickness(this);
+      this.setPreviousStatement(true, null);
+      this.setNextStatement(true, null);
+      this.setStyle('display_style');
+      this.setTooltip('Draw a circle on the preview. Plug object x / y into it.');
+      shadowNumber(this, 'X', 100);
+      shadowNumber(this, 'Y', 100);
+      shadowNumber(this, 'R', 40);
+    },
+  },
+  display_clear_drawings: {
+    init(this: Blockly.Block) {
+      this.appendDummyInput().appendField('clear drawings');
+      this.setPreviousStatement(true, null);
+      this.setNextStatement(true, null);
+      this.setStyle('display_style');
+      this.setTooltip('Remove boxes, lines and circles drawn on the preview.');
     },
   },
 });
