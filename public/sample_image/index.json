@@ -1,0 +1,236 @@
+{
+  "generated": "2026-12-07T02:13:51.466Z",
+  "folders": [
+    {
+      "folder": "Leaf",
+      "files": [
+        {
+          "file": "1000767738.jpg",
+          "thumb": "sample_image/thumbs/Leaf/1000767738.jpg"
+        },
+        {
+          "file": "1000767739.jpg",
+          "thumb": "sample_image/thumbs/Leaf/1000767739.jpg"
+        },
+        {
+          "file": "1000767740.jpg",
+          "thumb": "sample_image/thumbs/Leaf/1000767740.jpg"
+        },
+        {
+          "file": "1000767741.jpg",
+          "thumb": "sample_image/thumbs/Leaf/1000767741.jpg"
+        },
+        {
+          "file": "apple1.jpg",
+          "thumb": "sample_image/thumbs/Leaf/apple1.jpg"
+        },
+        {
+          "file": "apple2.jpeg",
+          "thumb": "sample_image/thumbs/Leaf/apple2.jpg"
+        },
+        {
+          "file": "apple3.jpg",
+          "thumb": "sample_image/thumbs/Leaf/apple3.jpg"
+        },
+        {
+          "file": "apple4.jpeg",
+          "thumb": "sample_image/thumbs/Leaf/apple4.jpg"
+        },
+        {
+          "file": "apple5.jpeg",
+          "thumb": "sample_image/thumbs/Leaf/apple5.jpg"
+        },
+        {
+          "file": "banana1.jpg",
+          "thumb": "sample_image/thumbs/Leaf/banana1.jpg"
+        },
+        {
+          "file": "banana2.jpeg",
+          "thumb": "sample_image/thumbs/Leaf/banana2.jpg"
+        },
+        {
+          "file": "banana3.jpeg",
+          "thumb": "sample_image/thumbs/Leaf/banana3.jpg"
+        },
+        {
+          "file": "banana4.jpeg",
+          "thumb": "sample_image/thumbs/Leaf/banana4.jpg"
+        },
+        {
+          "file": "blueberry1.jpeg",
+          "thumb": "sample_image/thumbs/Leaf/blueberry1.jpg"
+        },
+        {
+          "file": "blueberry2.jpg",
+          "thumb": "sample_image/thumbs/Leaf/blueberry2.jpg"
+        },
+        {
+          "file": "blueberry3.jpg",
+          "thumb": "sample_image/thumbs/Leaf/blueberry3.jpg"
+        },
+        {
+          "file": "blueberry4.jpeg",
+          "thumb": "sample_image/thumbs/Leaf/blueberry4.jpg"
+        },
+        {
+          "file": "blueberry5.webp",
+          "thumb": "sample_image/thumbs/Leaf/blueberry5.jpg"
+        },
+        {
+          "file": "blueberry6.jpeg",
+          "thumb": "sample_image/thumbs/Leaf/blueberry6.jpg"
+        },
+        {
+          "file": "cherry1.jpeg",
+          "thumb": "sample_image/thumbs/Leaf/cherry1.jpg"
+        },
+        {
+          "file": "cherry2.jpeg",
+          "thumb": "sample_image/thumbs/Leaf/cherry2.jpg"
+        },
+        {
+          "file": "cherry3.jpeg",
+          "thumb": "sample_image/thumbs/Leaf/cherry3.jpg"
+        },
+        {
+          "file": "cherry4.jpeg",
+          "thumb": "sample_image/thumbs/Leaf/cherry4.jpg"
+        },
+        {
+          "file": "cherry5.jpeg",
+          "thumb": "sample_image/thumbs/Leaf/cherry5.jpg"
+        },
+        {
+          "file": "corn1.jpeg",
+          "thumb": "sample_image/thumbs/Leaf/corn1.jpg"
+        },
+        {
+          "file": "corn2.jpg",
+          "thumb": "sample_image/thumbs/Leaf/corn2.jpg"
+        },
+        {
+          "file": "corn3.jpeg",
+          "thumb": "sample_image/thumbs/Leaf/corn3.jpg"
+        },
+        {
+          "file": "corn4.jpg",
+          "thumb": "sample_image/thumbs/Leaf/corn4.jpg"
+        },
+        {
+          "file": "corn5.jpeg",
+          "thumb": "sample_image/thumbs/Leaf/corn5.jpg"
+        },
+        {
+          "file": "grape1.jpg",
+          "thumb": "sample_image/thumbs/Leaf/grape1.jpg"
+        },
+        {
+          "file": "grape2.jpeg",
+          "thumb": "sample_image/thumbs/Leaf/grape2.jpg"
+        },
+        {
+          "file": "grape3.jpeg",
+          "thumb": "sample_image/thumbs/Leaf/grape3.jpg"
+        },
+        {
+          "file": "grape4.jpeg",
+          "thumb": "sample_image/thumbs/Leaf/grape4.jpg"
+        },
+        {
+          "file": "grape5.jpeg",
+          "thumb": "sample_image/thumbs/Leaf/grape5.jpg"
+        },
+        {
+          "file": "images (2).jpeg",
+          "thumb": "sample_image/thumbs/Leaf/images%20(2).jpg"
+        },
+        {
+          "file": "tomato.jpeg",
+          "thumb": "sample_image/thumbs/Leaf/tomato.jpg"
+        },
+        {
+          "file": "tomato1.jpg",
+          "thumb": "sample_image/thumbs/Leaf/tomato1.jpg"
+        },
+        {
+          "file": "tomato2.jpg",
+          "thumb": "sample_image/thumbs/Leaf/tomato2.jpg"
+        },
+        {
+          "file": "tomato3.jpeg",
+          "thumb": "sample_image/thumbs/Leaf/tomato3.jpg"
+        },
+        {
+          "file": "turmeric1.jpeg",
+          "thumb": "sample_image/thumbs/Leaf/turmeric1.jpg"
+        },
+        {
+          "file": "turmeric2.jpeg",
+          "thumb": "sample_image/thumbs/Leaf/turmeric2.jpg"
+        }
+      ]
+    },
+    {
+      "folder": "Rice",
+      "files": [
+        {
+          "file": "brown-planthopper.jpg",
+          "thumb": "sample_image/thumbs/Rice/brown-planthopper.jpg"
+        },
+        {
+          "file": "rice-blast-leaf.jpg",
+          "thumb": "sample_image/thumbs/Rice/rice-blast-leaf.jpg"
+        },
+        {
+          "file": "rice-blast-stalks.jpg",
+          "thumb": "sample_image/thumbs/Rice/rice-blast-stalks.jpg"
+        },
+        {
+          "file": "rice-sample.png",
+          "thumb": "sample_image/thumbs/Rice/rice-sample.jpg"
+        }
+      ]
+    },
+    {
+      "folder": "xray",
+      "files": [
+        {
+          "file": "23519-pelvis-x-ray.jpg",
+          "thumb": "sample_image/thumbs/xray/23519-pelvis-x-ray.jpg"
+        },
+        {
+          "file": "chest1.jpg",
+          "thumb": "sample_image/thumbs/xray/chest1.jpg"
+        },
+        {
+          "file": "chest2.jpeg",
+          "thumb": "sample_image/thumbs/xray/chest2.jpg"
+        },
+        {
+          "file": "chest3.jpg",
+          "thumb": "sample_image/thumbs/xray/chest3.jpg"
+        },
+        {
+          "file": "chest4.jpg",
+          "thumb": "sample_image/thumbs/xray/chest4.jpg"
+        },
+        {
+          "file": "chest5.jpg",
+          "thumb": "sample_image/thumbs/xray/chest5.jpg"
+        },
+        {
+          "file": "ddca3f92-4b8e-4672-bb6b-f3594ad4e304.jpg",
+          "thumb": "sample_image/thumbs/xray/ddca3f92-4b8e-4672-bb6b-f3594ad4e304.jpg"
+        },
+        {
+          "file": "images (5).jpeg",
+          "thumb": "sample_image/thumbs/xray/images%20(5).jpg"
+        },
+        {
+          "file": "x-ray-skull-from-right-side.jpg",
+          "thumb": "sample_image/thumbs/xray/x-ray-skull-from-right-side.jpg"
+        }
+      ]
+    }
+  ]
+}
