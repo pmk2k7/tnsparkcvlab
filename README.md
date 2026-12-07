@@ -59,6 +59,10 @@ Built from the project blueprint in `computer_vision_lab (1).md`.
 | Control | `if <value>` / `if <value> else` | Branch using a reporter / boolean block. |
 | Control | `log value` | Write a reporter value to the Run log. |
 | Display | `show <value>` | Show any reporter value as large text on the preview screen. |
+| Display | `draw box x y width height` | Draw a rectangle on the preview with a chosen colour and thickness. |
+| Display | `draw line x1 y1 x2 y2` | Draw a straight line between two points on the preview. |
+| Display | `draw circle x y radius` | Draw a circle on the preview. |
+| Display | `clear drawings` | Remove every box, line and circle drawn on the preview. |
 | Human Body | `show finger count` | Show the number of raised fingers on the preview screen. |
 | Model | `model load [URL]` | Load a Teachable Machine image-model share link once. |
 | Model | `predict from stage` | Classify the current preview frame and cache the result. |
@@ -66,6 +70,15 @@ Built from the project blueprint in `computer_vision_lab (1).md`.
 | Model | `model confidence` | Report the winning class confidence (0–1). |
 | Model | `model threshold [0.70]` | Show `Unknown` when confidence is below this value. |
 | Model | `model smooth [5]` | Vote across the last N frames so the label stays steady. |
+| Object | `object load [COCO-SSD / Custom TFJS] [URL]` | Load the built-in COCO-SSD detector or a custom TFJS detector. |
+| Object | `detect objects` | Find every object in the current frame and cache the boxes. |
+| Object | `draw boxes on/off` | Show or hide the detection rectangles. |
+| Object | `object count [label]` | Number of detected objects with this label (`any` = all). |
+| Object | `object x` / `object y` | Left / top edge of the best matching box. |
+| Object | `object width` / `object height` | Size of the best matching box. |
+| Object | `object confidence [label]` | Confidence of the best matching box (0–1). |
+| Object | `object found [label]?` | True when at least one matching object was detected. |
+| Object | `crop object [label]` | Crop the best matching box so later Model / Image blocks work on it. |
 
 Conditions inside `if` / `wait until` / `repeat until` are placeholder predicates in v1:
 `image is loaded`, `always`, `never`, `timer > 3 s`. For real vision predicates, use the
@@ -177,4 +190,15 @@ Hand-drawn blue ballpoint sketches of the interface — the same layout the app 
   share link; an internet connection is needed the first time. Predictions read the current
   preview frame, so pair `predict from stage` with `show [model label]`. During live video or
   camera the prediction is throttled to keep the stream smooth.
-- **Other AI blocks** (object detection with bounding boxes) are planned for a future version.
+- **Object blocks** — `object load` with **COCO-SSD** needs internet on first use and knows 80
+  everyday classes (person, car, traffic light, dog, ...). A **Custom TFJS** detector can use a
+  folder / `model.json` URL plus an optional `metadata.json` containing `labels`, `type`
+  (`yolov8` or `yolov5`), `inputSize`, `confidenceThreshold` and `iouThreshold`. The label
+  dropdown fills itself from the loaded model and always offers `any`. Detection runs at most
+  every 400 ms during live video so the camera stays smooth. Pair `crop object` with the Model
+  blocks to classify a detected leaf, lesion or road sign.
+- **Drawing blocks** — `draw box`, `draw line` and `draw circle` accept any Number reporter in
+  their value inputs, so `object x`, `object y`, `object width` and `object height` can be plugged
+  straight into `draw box` to outline a detected object in your own colour. On a still image the
+  shape is drawn once; during video or camera it is redrawn every frame. `clear drawings` removes
+  the overlays, and saved PNGs include them.

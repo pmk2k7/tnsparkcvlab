@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="ta">
+  <head>
+    <meta charset="UTF-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no"
+    />
+    <meta name="theme-color" content="#0f172a" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <link rel="manifest" href="./manifest.webmanifest" />
+    <link rel="icon" href="./icons/cvlab.svg" />
+    <title>CV Lab Player · TN SPARK</title>
+  </head>
+  <body>
+    <div class="m-app">
+      <header class="m-head">
+        <div class="m-brand">
+          <span class="m-logo">TN</span>
+          <div class="m-brand-text">
+            <b>CV Lab Player</b>
+            <small id="m-title">இணைக்கப்படவில்லை</small>
+          </div>
+        </div>
+        <span id="m-status" class="m-status" data-state="connecting">இணைக்கிறது…</span>
+      </header>
+
+      <main class="m-stage" id="m-stage">
+        <canvas id="m-canvas"></canvas>
+
+        <div class="m-display" id="m-display" hidden></div>
+
+        <div class="m-connect" id="m-connect">
+          <form id="m-form" class="m-form">
+            <h1>Desktop-ல் PairM திறக்கவும்</h1>
+            <p>6-இலக்கக் குறியீட்டை உள்ளிடவும் அல்லது QR-ஐ ஸ்கேன் செய்யவும்.</p>
+            <input
+              id="m-code"
+              inputmode="text"
+              autocomplete="off"
+              autocapitalize="characters"
+              spellcheck="false"
+              placeholder="ABC123"
+              maxlength="6"
+              aria-label="Pairing code"
+            />
+            <button type="submit" class="m-btn primary">இணை</button>
+            <small id="m-hint">Desktop-ல் FullW வரிசையில் PairM பொத்தான் உள்ளது.</small>
+          </form>
+        </div>
+
+        <div class="m-idle" id="m-idle" hidden>
+          <span>Desktop-ல் <b>Run ▶</b> அழுத்தவும்</span>
+        </div>
+
+        <div class="m-log" id="m-log" hidden></div>
+      </main>
+
+      <footer class="m-foot">
+        <button id="m-camera" type="button" class="m-btn camera">கேமராவை அனுமதி</button>
+        <button id="m-run" type="button" class="m-btn primary">▶ Run</button>
+        <button id="m-stop" type="button" class="m-btn danger">■ Stop</button>
+        <button id="m-full" type="button" class="m-btn ghost" aria-label="Fullscreen">⛶</button>
+        <button id="m-unpair" type="button" class="m-btn ghost" aria-label="Disconnect">⏻</button>
+      </footer>
+    </div>
+    <script type="module" src="/src/mobile.ts"></script>
+  </body>
+</html>
