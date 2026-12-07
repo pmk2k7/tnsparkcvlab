@@ -84,6 +84,13 @@
         "Pneumonia"
       ],
       "labelCount": 2
+    },
+     {
+      "folder": "MRI-Brain",
+      "url": "models/MRI_Brain/",
+      "kind": "classifier",
+      "labels": ["Very Mild Impairment","No Impairment","Moderate Impairment","Mild Impairment"],
+      "labelCount": 4
     }
   ]
 }
