@@ -1,0 +1,89 @@
+{
+  "generated": "2026-12-07T09:40:07.020Z",
+  "models": [
+    {
+      "folder": "Plant-Disease-Detector",
+      "url": "models/Plant-Disease-Detector/",
+      "kind": "classifier",
+      "labels": [
+        "Apple · Apple scab",
+        "Apple · Black rot",
+        "Apple · Cedar apple rust",
+        "Apple · Healthy",
+        "Blueberry · Healthy",
+        "Cherry · Powdery mildew",
+        "Cherry · Healthy",
+        "Corn · Cercospora / Gray leaf spot",
+        "Corn · Common rust",
+        "Corn · Northern leaf blight",
+        "Corn · Healthy",
+        "Grape · Black rot",
+        "Grape · Esca (black measles)",
+        "Grape · Leaf blight (Isariopsis)",
+        "Grape · Healthy",
+        "Orange · Citrus greening",
+        "Peach · Bacterial spot",
+        "Peach · Healthy",
+        "Pepper · Bacterial spot",
+        "Pepper · Healthy",
+        "Potato · Early blight",
+        "Potato · Late blight",
+        "Potato · Healthy",
+        "Raspberry · Healthy",
+        "Soybean · Healthy",
+        "Squash · Powdery mildew",
+        "Strawberry · Leaf scorch",
+        "Strawberry · Healthy",
+        "Tomato · Bacterial spot",
+        "Tomato · Early blight",
+        "Tomato · Late blight",
+        "Tomato · Leaf mold",
+        "Tomato · Septoria leaf spot",
+        "Tomato · Spider mites",
+        "Tomato · Target spot",
+        "Tomato · Yellow leaf curl virus",
+        "Tomato · Mosaic virus",
+        "Tomato · Healthy"
+      ],
+      "labelCount": 38
+    },
+    {
+      "folder": "rice",
+      "url": "models/rice/",
+      "kind": "detector",
+      "labels": [
+        "Bacterial Leaf Blight",
+        "Brown Planthopper",
+        "Leaf Blast",
+        "Rice Leaf Roller",
+        "Rice Leafhopper",
+        "Sheath Blight",
+        "Stem Borer",
+        "Tungro"
+      ],
+      "labelCount": 8
+    },
+    {
+      "folder": "weather",
+      "url": "models/weather/",
+      "kind": "classifier",
+      "labels": [
+        "cloudy",
+        "rain",
+        "shine",
+        "sunrise"
+      ],
+      "labelCount": 4
+    },
+    {
+      "folder": "xray-pnemonia-Detector",
+      "url": "models/xray-pnemonia-Detector/",
+      "kind": "classifier",
+      "labels": [
+        "Normal",
+        "Pneumonia"
+      ],
+      "labelCount": 2
+    }
+  ]
+}

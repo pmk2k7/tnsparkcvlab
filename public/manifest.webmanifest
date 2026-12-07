@@ -1,0 +1,19 @@
+{
+  "name": "CV Lab Player — TN SPARK",
+  "short_name": "CV Lab",
+  "description": "Run your TN SPARK CV Lab program on your phone, with the phone camera.",
+  "start_url": "./mobile.html",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#0b1220",
+  "theme_color": "#0f172a",
+  "icons": [
+    {
+      "src": "./icons/cvlab.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}
