@@ -1,0 +1,1 @@
+{"tfjsVersion":"1.7.4","tmVersion":"2.4.19","packageVersion":"0.8.4-alpha2","packageName":"@teachablemachine/image","timeStamp":"2026-12-07T13:27:46.838Z","userMetadata":{},"modelName":"tm-my-image-model","labels":["Very Mild Impairment","No Impairment","Moderate Impairment","Mild Impairment"],"imageSize":224}
