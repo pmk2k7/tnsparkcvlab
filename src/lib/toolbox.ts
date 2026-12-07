@@ -155,6 +155,10 @@ export const toolbox: Blockly.utils.toolbox.ToolboxDefinition = {
         { kind: 'block', type: 'model_confidence_above' },
         { kind: 'block', type: 'model_threshold' },
         { kind: 'block', type: 'model_smooth' },
+        { kind: 'block', type: 'spots_find' },
+        { kind: 'block', type: 'spots_draw' },
+        { kind: 'block', type: 'spots_count' },
+        { kind: 'block', type: 'spots_area' },
       ],
     },
     {
@@ -179,17 +183,6 @@ export const toolbox: Blockly.utils.toolbox.ToolboxDefinition = {
         { kind: 'block', type: 'object_signal' },
         { kind: 'block', type: 'object_found' },
         { kind: 'block', type: 'object_crop' },
-      ],
-    },
-    {
-      kind: 'category',
-      name: 'Leaf Disease',
-      categorystyle: 'object_category',
-      contents: [
-        { kind: 'block', type: 'spots_find' },
-        { kind: 'block', type: 'spots_draw' },
-        { kind: 'block', type: 'spots_count' },
-        { kind: 'block', type: 'spots_area' },
       ],
     },
   ],

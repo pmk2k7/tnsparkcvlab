@@ -24,9 +24,11 @@ export type SpotResult = {
   areaPercent: number;
   /** Leaf pixels as a percentage of the whole picture. */
   leafPercent: number;
+  /** Bounding box of the detected leaf, in preview pixels. */
+  leafBox: Spot | null;
 };
 
-const ANALYSIS_EDGE = 360;
+const ANALYSIS_EDGE = 420;
 const MAX_SPOTS = 40;
 
 type Hsv = { hue: number; sat: number; val: number };
@@ -228,6 +230,66 @@ function median(values: number[]) {
   return values[values.length >> 1] ?? 0;
 }
 
+/** Read the picture border and return a mask of the plain background. */
+function backgroundMask(
+  r: Uint8Array,
+  g: Uint8Array,
+  b: Uint8Array,
+  width: number,
+  height: number,
+): Uint8Array | null {
+  const total = width * height;
+  const rs: number[] = [];
+  const gs: number[] = [];
+  const bs: number[] = [];
+  const depth = Math.max(1, Math.round(Math.min(width, height) * 0.02));
+  for (let x = 0; x < width; x += 1) {
+    for (let d = 0; d < depth; d += 1) {
+      for (const y of [d, height - 1 - d]) {
+        const i = y * width + x;
+        const j = d * width + x;
+        rs.push(r[i], r[j]);
+        gs.push(g[i], g[j]);
+        bs.push(b[i], b[j]);
+      }
+    }
+  }
+  for (let y = 0; y < height; y += 1) {
+    for (let d = 0; d < depth; d += 1) {
+      for (const x of [d, width - 1 - d]) {
+        const i = y * width + x;
+        rs.push(r[i]);
+        gs.push(g[i]);
+        bs.push(b[i]);
+      }
+    }
+  }
+  if (!rs.length) return null;
+
+  const br = median(rs);
+  const bg = median(gs);
+  const bb = median(bs);
+  const border = toHsv(br, bg, bb);
+  // The leaf itself reaches the border: there is no background to remove.
+  if (border.hue >= 55 && border.hue <= 180 && border.sat >= 0.2 && border.val >= 0.12) {
+    return null;
+  }
+
+  const mask = new Uint8Array(total);
+  let background = 0;
+  for (let i = 0; i < total; i += 1) {
+    const distance =
+      Math.abs(r[i] - br) + Math.abs(g[i] - bg) + Math.abs(b[i] - bb);
+    if (distance < 55) {
+      mask[i] = 1;
+      background += 1;
+    }
+  }
+  // Reject if almost everything was called background.
+  if (background > total * 0.95) return null;
+  return mask;
+}
+
 /** Fallback leaf mask for pictures with no large green area. */
 function leafFromBackground(
   r: Uint8Array,
@@ -302,6 +364,11 @@ function mergeSpots(spots: Spot[]) {
         const overlapX = Math.min(a.x + a.width, c.x + c.width) - Math.max(a.x, c.x);
         const overlapY = Math.min(a.y + a.height, c.y + c.height) - Math.max(a.y, c.y);
         if (overlapX <= 0 || overlapY <= 0) continue;
+        // Two boxes that only touch at a corner would produce one huge box
+        // covering healthy tissue in between. Join them only when they really
+        // overlap, i.e. the same lesion.
+        const smaller = Math.min(a.width * a.height, c.width * c.height);
+        if (overlapX * overlapY < smaller * 0.35) continue;
         const left = Math.min(a.x, c.x);
         const top = Math.min(a.y, c.y);
         const right = Math.max(a.x + a.width, c.x + c.width);
@@ -325,9 +392,8 @@ function mergeSpots(spots: Spot[]) {
 
 export function findSpots(source: ImageData, minAreaPercent = 0.3): SpotResult {
   const { width: sourceWidth, height: sourceHeight } = source;
-  if (!sourceWidth || !sourceHeight) {
-    return { spots: [], areaPercent: 0, leafPercent: 0 };
-  }
+  const empty: SpotResult = { spots: [], areaPercent: 0, leafPercent: 0, leafBox: null };
+  if (!sourceWidth || !sourceHeight) return empty;
 
   const scale = Math.min(1, ANALYSIS_EDGE / Math.max(sourceWidth, sourceHeight));
   const width = Math.max(1, Math.round(sourceWidth * scale));
@@ -358,57 +424,84 @@ export function findSpots(source: ImageData, minAreaPercent = 0.3): SpotResult {
     }
   }
 
-  // Green pixels give a strong leaf seed for most healthy / partly diseased leaves.
+  // Green pixels give a strong healthy-tissue seed.
   const green = new Uint8Array(total);
   let greenTotal = 0;
   for (let i = 0; i < total; i += 1) {
-    if (hue[i] >= 55 && hue[i] <= 180 && sat[i] >= 0.18 && val[i] >= 0.1) {
+    if (hue[i] >= 52 && hue[i] <= 190 && sat[i] >= 0.16 && val[i] >= 0.1) {
       green[i] = 1;
       greenTotal += 1;
     }
   }
 
-  let leafSeed: Uint8Array | null = null;
-  if (greenTotal >= total * 0.04) {
+  let greenSeed: Uint8Array | null = null;
+  if (greenTotal >= total * 0.02) {
     const comps = labelComponents(green, width, height).sort((a, b) => b.size - a.size);
-    if (comps.length && comps[0].size >= total * 0.06) {
-      leafSeed = new Uint8Array(total);
+    if (comps.length && comps[0].size >= total * 0.03) {
+      greenSeed = new Uint8Array(total);
       const largest = comps[0].size;
       for (const comp of comps) {
         if (comp.size < largest * 0.08) break;
-        for (const p of comp.pixels) leafSeed[p] = 1;
+        for (const p of comp.pixels) greenSeed[p] = 1;
       }
     }
   }
-  if (!leafSeed) leafSeed = leafFromBackground(r, g, b, width, height);
 
-  let leaf: Uint8Array = fillHoles(leafSeed, width, height);
-  leaf = dilateMask(leaf, width, height, 1);
-  // Ignore the very edge of the leaf where background colours blend in.
-  const leafCore = erodeMask(leaf, width, height, 1);
-  const leafArea = countMask(leafCore) || countMask(leaf);
-  if (!leafArea) {
-    return { spots: [], areaPercent: 0, leafPercent: 0 };
+  // Use the picture border to find the leaf including yellow / brown spots.
+  const bg = backgroundMask(r, g, b, width, height);
+  let leafSeed: Uint8Array;
+  if (bg) {
+    const nonBg = new Uint8Array(total);
+    for (let i = 0; i < total; i += 1) nonBg[i] = bg[i] ? 0 : 1;
+    const comps = labelComponents(nonBg, width, height).sort((a, b) => b.size - a.size);
+    const keep = new Uint8Array(total);
+    if (comps.length) {
+      const largest = comps[0].size;
+      for (const comp of comps) {
+        if (comp.size < largest * 0.12) break;
+        for (const p of comp.pixels) keep[p] = 1;
+      }
+    }
+    if (countMask(keep) >= total * 0.02) {
+      leafSeed = keep;
+    } else {
+      leafSeed = greenSeed ?? leafFromBackground(r, g, b, width, height);
+    }
+  } else {
+    leafSeed = greenSeed ?? leafFromBackground(r, g, b, width, height);
   }
 
-  // Reference colour: green tissue when it exists, otherwise the dominant
-  // leaf colour (so a yellow leaf is not treated as one large spot).
+  let leaf: Uint8Array = fillHoles(leafSeed, width, height);
+  leaf = dilateMask(leaf, width, height, bg ? 1 : 2);
+  // Ignore the leaf edge (shadows and background blend there) and stay
+  // strictly inside the blade, so boxes can only land on real leaf tissue.
+  let leafCore = erodeMask(leaf, width, height, 2);
+  // Very small leaves can vanish after erosion — keep the plain mask then.
+  if (!countMask(leafCore)) leafCore = leaf;
+  const leafArea = countMask(leafCore);
+  if (!leafArea) return empty;
+
+  // Healthy reference: average the greenest pixels, never the yellow ones.
   let rr = 0;
   let rg = 0;
   let rb = 0;
-  let greenCount = 0;
+  const greenPixels: Array<{ i: number; score: number }> = [];
   for (let i = 0; i < total; i += 1) {
     if (!leafCore[i] || !green[i]) continue;
-    rr += r[i];
-    rg += g[i];
-    rb += b[i];
-    greenCount += 1;
+    greenPixels.push({ i, score: g[i] - (r[i] + b[i]) / 2 });
   }
-
-  if (greenCount >= leafArea * 0.15) {
-    rr /= greenCount;
-    rg /= greenCount;
-    rb /= greenCount;
+  if (greenPixels.length >= 20) {
+    greenPixels.sort((a, b) => b.score - a.score);
+    const take = Math.max(10, Math.floor(greenPixels.length * 0.4));
+    for (let k = 0; k < take; k += 1) {
+      const i = greenPixels[k].i;
+      rr += r[i];
+      rg += g[i];
+      rb += b[i];
+    }
+    rr /= take;
+    rg /= take;
+    rb /= take;
   } else {
     const bins = new Int32Array(4096);
     const sumsR = new Float64Array(4096);
@@ -431,52 +524,122 @@ export function findSpots(source: ImageData, minAreaPercent = 0.3): SpotResult {
     rg = sumsG[best] / n;
     rb = sumsB[best] / n;
   }
+  const referenceValue = Math.max(30, toHsv(rr, rg, rb).val * 255);
 
-  const referenceValue = Math.max(35, toHsv(rr, rg, rb).val * 255);
+  // Compare every leaf pixel with the leaf immediately around it. A lesion is
+  // locally darker, locally more saturated (brown / orange) or a powdery
+  // white patch — not simply "different from one global colour", which used to
+  // put boxes on pale leaf areas and edges.
+  const stride = width + 1;
+  const integralV = new Float64Array(stride * (height + 1));
+  for (let y = 0; y < height; y += 1) {
+    let rowV = 0;
+    for (let x = 0; x < width; x += 1) {
+      const p = y * width + x;
+      rowV += val[p] * 255;
+      integralV[(y + 1) * stride + (x + 1)] = integralV[y * stride + (x + 1)] + rowV;
+    }
+  }
+  const radius = Math.max(3, Math.round(Math.min(width, height) * 0.03));
+  const localMean = (integral: Float64Array, x: number, y: number) => {
+    const x0 = Math.max(0, x - radius);
+    const y0 = Math.max(0, y - radius);
+    const x1 = Math.min(width - 1, x + radius);
+    const y1 = Math.min(height - 1, y + radius);
+    const sum =
+      integral[(y1 + 1) * stride + (x1 + 1)] -
+      integral[y0 * stride + (x1 + 1)] -
+      integral[(y1 + 1) * stride + x0] +
+      integral[y0 * stride + x0];
+    return sum / ((x1 - x0 + 1) * (y1 - y0 + 1));
+  };
+
   const spot = new Uint8Array(total);
-  for (let i = 0; i < total; i += 1) {
-    if (!leafCore[i] || green[i]) continue;
-    const distance =
-      (Math.abs(r[i] - rr) + Math.abs(g[i] - rg) + Math.abs(b[i] - rb)) / 765;
-    const dark = val[i] * 255 <= referenceValue * 0.62 && sat[i] >= 0.06;
-    const warm =
-      sat[i] >= 0.24 &&
-      (hue[i] < 55 || hue[i] > 185) &&
-      distance >= 0.16;
-    const pale = sat[i] <= 0.22 && val[i] * 255 >= 190 && distance >= 0.18;
-    if (dark || warm || pale) spot[i] = 1;
+  for (let y = 0; y < height; y += 1) {
+    for (let x = 0; x < width; x += 1) {
+      const i = y * width + x;
+      if (!leafCore[i]) continue;
+      // Healthy green blade is evidence of "not a lesion".
+      const healthy = hue[i] >= 70 && hue[i] <= 190 && sat[i] >= 0.22 && val[i] >= 0.12;
+      if (healthy) continue;
+
+      const localV = localMean(integralV, x, y);
+      const v = val[i] * 255;
+      const ratio = v / Math.max(1, localV);
+      const distance = (Math.abs(r[i] - rr) + Math.abs(g[i] - rg) + Math.abs(b[i] - rb)) / 765;
+
+      // Global discolouration (brown / yellow / rust) of a green leaf.
+      const warmGlobal = (hue[i] <= 62 || hue[i] >= 330) && sat[i] >= 0.24 && distance >= 0.1;
+      // Necrotic tissue darker than the healthy reference.
+      const darkGlobal = v <= referenceValue * 0.68 && sat[i] >= 0.1 && v >= 8;
+      // A patch that is darker than the leaf right around it (also works on
+      // leaves that are yellow everywhere and have no green reference).
+      const darkLocal = ratio <= 0.8 && sat[i] >= 0.12 && v >= 8;
+      const powdery = sat[i] <= 0.1 && v >= 225 && ratio >= 1.05;
+      if (warmGlobal || darkGlobal || darkLocal || powdery) spot[i] = 1;
+    }
   }
 
-  // Remove single-pixel noise, then join pixels of the same lesion.
+  // Remove thin veins / noise, then close tiny gaps inside one lesion.
   let spotMask = erodeMask(spot, width, height, 1);
-  spotMask = dilateMask(spotMask, width, height, 2);
+  spotMask = dilateMask(spotMask, width, height, 1);
 
-  const minArea = Math.max(5, (total * clamp(minAreaPercent, 0.02, 10)) / 100);
+  const minArea = Math.max(8, (leafArea * clamp(minAreaPercent, 0.05, 10)) / 100);
   const accepted: Spot[] = [];
   let spotPixels = 0;
   for (const comp of labelComponents(spotMask, width, height)) {
     if (comp.size < minArea) continue;
     const boxWidth = comp.maxX - comp.minX + 1;
     const boxHeight = comp.maxY - comp.minY + 1;
-    if (boxWidth < 2 || boxHeight < 2) continue;
+    if (boxWidth < 3 || boxHeight < 3) continue;
     const fill = comp.size / (boxWidth * boxHeight);
-    if (fill < 0.16) continue;
-    if (Math.max(boxWidth, boxHeight) / Math.min(boxWidth, boxHeight) > 10) continue;
+    if (fill < 0.2) continue;
+    if (Math.max(boxWidth, boxHeight) / Math.min(boxWidth, boxHeight) > 8) continue;
     const touchesBorder =
       comp.minX <= 1 ||
       comp.minY <= 1 ||
       comp.maxX >= width - 2 ||
       comp.maxY >= height - 2;
-    if (touchesBorder && fill < 0.35) continue;
+    if (touchesBorder) continue;
+    const pad = 1;
+    const left = Math.max(0, comp.minX - pad);
+    const top = Math.max(0, comp.minY - pad);
+    const right = Math.min(width, comp.maxX + 1 + pad);
+    const bottom = Math.min(height, comp.maxY + 1 + pad);
     accepted.push({
-      x: comp.minX / scale,
-      y: comp.minY / scale,
-      width: boxWidth / scale,
-      height: boxHeight / scale,
+      x: left / scale,
+      y: top / scale,
+      width: (right - left) / scale,
+      height: (bottom - top) / scale,
       pixels: comp.size,
       fill,
     });
     spotPixels += comp.size;
+  }
+
+  let leafBox: Spot | null = null;
+  let minX = width;
+  let minY = height;
+  let maxX = 0;
+  let maxY = 0;
+  for (let i = 0; i < total; i += 1) {
+    if (!leafCore[i]) continue;
+    const x = i % width;
+    const y = (i - x) / width;
+    if (x < minX) minX = x;
+    if (y < minY) minY = y;
+    if (x > maxX) maxX = x;
+    if (y > maxY) maxY = y;
+  }
+  if (maxX > minX && maxY > minY) {
+    leafBox = {
+      x: minX / scale,
+      y: minY / scale,
+      width: (maxX - minX + 1) / scale,
+      height: (maxY - minY + 1) / scale,
+      pixels: leafArea,
+      fill: leafArea / ((maxX - minX + 1) * (maxY - minY + 1)),
+    };
   }
 
   const spots = mergeSpots(accepted);
@@ -485,11 +648,12 @@ export function findSpots(source: ImageData, minAreaPercent = 0.3): SpotResult {
     spots,
     areaPercent: Math.round(areaPercent * 10) / 10,
     leafPercent: Math.round((leafArea / total) * 1000) / 10,
+    leafBox,
   };
 }
 
 /** Draw the spotted patches on the preview overlay. */
-export function drawSpots(canvas: HTMLCanvasElement, spots: Spot[]) {
+export function drawSpots(canvas: HTMLCanvasElement, spots: Spot[], caption = 'disease') {
   const context = canvas.getContext('2d');
   if (!context || !spots.length) return;
 
@@ -507,7 +671,7 @@ export function drawSpots(canvas: HTMLCanvasElement, spots: Spot[]) {
     context.strokeStyle = '#F97316';
     context.strokeRect(spot.x, spot.y, spot.width, spot.height);
 
-    const label = `disease ${index + 1}`;
+    const label = spots.length > 1 ? `${caption} ${index + 1}` : caption;
     const textWidth = context.measureText(label).width;
     const boxHeight = fontSize + Math.round(6 * scale);
     const top = Math.max(0, spot.y - boxHeight);
@@ -524,6 +688,7 @@ class SpotState {
   private spots: Spot[] = [];
   private areaPercent = 0;
   private leafPercent = 0;
+  private leafBox: Spot | null = null;
   private drawBoxes = true;
 
   get shouldDrawBoxes() {
@@ -538,6 +703,7 @@ class SpotState {
     this.spots = [];
     this.areaPercent = 0;
     this.leafPercent = 0;
+    this.leafBox = null;
   }
 
   find(source: ImageData, minAreaPercent = 0.3) {
@@ -545,7 +711,14 @@ class SpotState {
     this.spots = result.spots;
     this.areaPercent = result.areaPercent;
     this.leafPercent = result.leafPercent;
+    this.leafBox = result.leafBox;
     return result;
+  }
+
+  /** Box the whole leaf when a classifier says it is diseased but no patch was isolated. */
+  setFallback(box: Spot) {
+    this.spots = [{ ...box }];
+    this.areaPercent = 100;
   }
 
   count() {
@@ -558,6 +731,10 @@ class SpotState {
 
   leaf() {
     return this.leafPercent;
+  }
+
+  getLeafBox() {
+    return this.leafBox ? { ...this.leafBox } : null;
   }
 
   getSpots() {

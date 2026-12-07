@@ -66,6 +66,11 @@ export type RunHooks = {
   setRunning: (running: boolean) => void;
   highlight: (block: Blockly.BlockSvg | null) => void;
   shutter: () => void;
+  /**
+   * Optional pre-warmed camera. The mobile player asks for permission with a
+   * tap (iOS requires a gesture) and hands the stream to the runner here.
+   */
+  getCameraStream?: () => Promise<MediaStream | null>;
 };
 
 export class StopSignal extends Error {
@@ -599,7 +604,11 @@ export class Runner {
         mapState.deactivate();
         const id = String(block.getFieldValue('SRC'));
         if (id === '__browse__') {
-          this.hooks.log('Browse for an image in the block first, then run.', 'warn');
+          this.hooks.log('Choose Browse… in the load image block, pick a picture, then run.', 'warn');
+          break;
+        }
+        if (id === '__none__') {
+          this.hooks.log('Choose a picture in the load image block (Choose image… / Browse…).', 'warn');
           break;
         }
         const sample = getSample(id);
@@ -1257,8 +1266,12 @@ export class Runner {
       /* -------------------------------- model ---------------------------- */
       case 'model_load': {
         const url = String(block.getFieldValue('URL') ?? '').trim();
-        if (!url) {
-          this.hooks.log('Paste a Teachable Machine model link into the block first.', 'warn');
+        if (url === '__browse__') {
+          this.hooks.log('Choose a model from Browse in the model load block, then run.', 'warn');
+          break;
+        }
+        if (!url || url === '__none__') {
+          this.hooks.log('Choose a model in the model load block first.', 'warn');
           break;
         }
         try {
@@ -1403,17 +1416,32 @@ export class Runner {
           break;
         }
         const minArea = this.numberField(block, 'MIN', 0.3);
+        // If a classifier is loaded but has not run yet, classify once so the
+        // healthy / diseased decision and the box caption are available.
+        if (modelState.isLoaded && modelState.getLabel() === '—' && stage.hasImage) {
+          try {
+            await modelState.predict(detectorState.predictCanvas() ?? stage.cleanFrameCanvas());
+          } catch {
+            /* keep going with the colour finder */
+          }
+        }
         const found = spotState.find(stage.frame, minArea);
+        const label = modelState.isLoaded ? modelState.getLabel() : '';
+        // The colour finder decides where the boxes go. The classifier is only
+        // used for the caption, so boxes still appear when the model says
+        // "Unknown" or cannot name the disease.
         stage.redraw();
         if (spotState.shouldDrawBoxes) {
-          drawSpots(stage.frameCanvas, found.spots);
+          const caption = label && label !== '—' && label !== 'Unknown' ? label : 'disease';
+          drawSpots(stage.frameCanvas, spotState.getSpots(), caption);
           stage.refresh();
         }
+        const count = spotState.count();
         this.hooks.log(
-          found.spots.length
-            ? `Found ${found.spots.length} disease spot${found.spots.length === 1 ? '' : 's'} · ${found.areaPercent}% of leaf`
-            : 'No disease spots found — raise the leaf size or use a clearer photo',
-          found.spots.length ? 'ok' : 'warn',
+          count
+            ? `Found ${count} disease spot${count === 1 ? '' : 's'} · ${found.areaPercent}% of leaf`
+            : 'No disease patches found — lower min size %, fill the frame with the leaf, or use a sharper photo',
+          count ? 'ok' : 'warn',
         );
         break;
       }
@@ -1423,7 +1451,8 @@ export class Runner {
         if (stage.hasImage) {
           stage.redraw();
           if (on) {
-            drawSpots(stage.frameCanvas, spotState.getSpots());
+            const raw = modelState.isLoaded ? modelState.getLabel() : '';
+            drawSpots(stage.frameCanvas, spotState.getSpots(), raw && raw !== '—' ? raw : 'disease');
           }
           stage.refresh();
         }
@@ -1833,7 +1862,8 @@ export class Runner {
       spotState.shouldDrawBoxes &&
       stage.hasImage
     ) {
-      drawSpots(stage.frameCanvas, spotState.getSpots());
+      const raw = modelState.isLoaded ? modelState.getLabel() : '';
+      drawSpots(stage.frameCanvas, spotState.getSpots(), raw && raw !== '—' ? raw : 'disease');
       stage.refresh();
     }
 
@@ -1923,6 +1953,14 @@ export class Runner {
     if (!navigator.mediaDevices?.getUserMedia) {
       this.hooks.log('Camera API not available in this browser', 'error');
       return null;
+    }
+    if (this.hooks.getCameraStream) {
+      try {
+        const provided = await this.hooks.getCameraStream();
+        if (provided) return provided;
+      } catch {
+        /* fall through to the default request */
+      }
     }
     try {
       return await navigator.mediaDevices.getUserMedia({

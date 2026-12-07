@@ -2,9 +2,11 @@ import { useEffect, useRef } from 'react';
 import * as Blockly from 'blockly';
 import { milkTheme, CATEGORY_COLORS } from '../lib/theme';
 import { toolbox } from '../lib/toolbox';
-import { refreshMediaFields } from '../lib/blocks';
-import { onSamplesChanged } from '../lib/samples';
+import { refreshMediaFields, refreshModelFields } from '../lib/blocks';
+import { loadGallerySamples, onSamplesChanged } from '../lib/samples';
+import { loadModelGallery, onModelsChanged } from '../lib/models';
 import { applyProject, readLocal, readShareFromLocation, saveLocal, serialize } from '../lib/project';
+import { queueProject } from '../lib/pairing';
 import { useLab } from '../lib/store';
 
 function decorateToolbox(workspace: Blockly.WorkspaceSvg) {
@@ -109,12 +111,22 @@ export function WorkspacePane() {
       if (event.isUiEvent) return;
       window.clearTimeout(saveTimer);
       saveTimer = window.setTimeout(() => {
-        saveLocal(serialize(workspace, useLab.getState().title));
+        const project = serialize(workspace, useLab.getState().title);
+        saveLocal(project);
+        queueProject(project);
       }, 400);
     };
     workspace.addChangeListener(onChange);
 
     const unsubscribeSamples = onSamplesChanged(() => refreshMediaFields(workspace));
+    const unsubscribeModels = onModelsChanged(() => refreshModelFields(workspace));
+
+    // Load the packaged gallery once so saved projects that point at a sample
+    // picture or video keep their selection after a reload.
+    void loadGallerySamples().then(() => refreshMediaFields(workspace));
+
+    // Same for the model list: a saved model URL must resolve to its name.
+    void loadModelGallery().then(() => refreshModelFields(workspace));
 
     const observer = new ResizeObserver(() => Blockly.svgResize(workspace));
     observer.observe(host);
@@ -123,6 +135,7 @@ export function WorkspacePane() {
       window.clearTimeout(saveTimer);
       observer.disconnect();
       unsubscribeSamples();
+      unsubscribeModels();
       workspace.removeChangeListener(onChange);
       workspace.dispose();
       store.setWorkspace(null);

@@ -7,6 +7,7 @@ import { RunControls } from './RunControls';
 import { MapPane } from './MapPane';
 import { PixelInspector, type HoverInfo } from './PixelInspector';
 import { RunLog } from './RunLog';
+import { PairDialog } from './PairDialog';
 
 const UI_FONT = '"Segoe UI", Inter, system-ui, sans-serif';
 
@@ -73,6 +74,7 @@ export function PreviewPane() {
   const [size, setSize] = useState({ w: 0, h: 0 });
   const [hover, setHover] = useState<HoverInfo | null>(null);
   const [fullscreen, setFullscreen] = useState(false);
+  const [pairOpen, setPairOpen] = useState(false);
   const [contextMenu, setContextMenu] = useState<{ x: number; y: number } | null>(null);
   const menuRef = useRef<HTMLDivElement>(null);
   const [params, setParams] = useState<Param[]>([]);
@@ -305,9 +307,10 @@ export function PreviewPane() {
         )}
       </div>
 
-      <RunControls onFullW={openFullscreen} />
+      <RunControls onFullW={openFullscreen} onPairM={() => setPairOpen(true)} />
       <PixelInspector hover={hover} />
       <RunLog />
+      <PairDialog open={pairOpen} onClose={() => setPairOpen(false)} />
 
       {fullscreen && (
         <div className="fullscreen-overlay" onClick={() => setFullscreen(false)}>

@@ -23,11 +23,23 @@ const FACE_POINT_LABELS: Record<string, string> = {
 import {
   addImageUpload,
   addVideoUpload,
+  getGalleryVideos,
+  getRecentSamples,
   getSamples,
   getVideos,
+  isVideoUrl,
+  loadGallerySamples,
   loadImageElement,
+  rememberRecentSample,
 } from './samples';
 import { detectorState, COCO_LABELS } from './detector';
+import {
+  friendlyModelName,
+  getModelGallery,
+  loadModelGallery,
+  modelFamily,
+  type ModelKind,
+} from './models';
 import { WEATHER_METRICS } from './weather';
 
 export const CONDITIONS: [string, string][] = [
@@ -56,17 +68,149 @@ function shadowNumber(block: Blockly.Block, input: string, value: number) {
 }
 
 function imageOptions(): [string, string][] {
-  const opts: [string, string][] = getSamples()
+  const opts: [string, string][] = [['Choose image…', '__none__']];
+  const seen = new Set<string>();
+  const push = (sample: { id: string; name: string; url: string }) => {
+    if (isVideoUrl(sample.url)) return; // videos belong to the video block
+    if (seen.has(sample.id)) return;
+    seen.add(sample.id);
+    opts.push([sample.name, sample.id]);
+  };
+  // Recently picked samples (from Browse) stay one click away…
+  getRecentSamples().forEach(push);
+  // …followed by the last uploads from this computer.
+  getSamples()
     .filter((s) => !s.builtin)
-    .map((s) => [s.name, s.id]);
+    .forEach(push);
   opts.push(['Browse…', '__browse__']);
   return opts;
 }
 
 function videoOptions(): [string, string][] {
-  const opts: [string, string][] = getVideos().map((v) => [v.name, v.id]);
+  const opts: [string, string][] = [['Choose video…', '__none__']];
+  const seen = new Set<string>();
+  const push = (clip: { id: string; name: string }) => {
+    if (seen.has(clip.id)) return;
+    seen.add(clip.id);
+    opts.push([clip.name, clip.id]);
+  };
+  // Videos packaged in `sample_image` folders…
+  getGalleryVideos().forEach(push);
+  // …followed by the video files uploaded from this computer.
+  getVideos().forEach(push);
   opts.push(['Browse…', '__browse__']);
   return opts;
+}
+
+const customModelUrls = new Map<string, ModelKind>();
+
+/** Pasted URLs that are not in `public/models/index.json`. */
+function rememberCustomModel(url: string, kind: ModelKind) {
+  if (!url || url === '__none__' || url === '__browse__') return;
+  customModelUrls.set(url, kind);
+}
+
+/** Dropdown entries: packaged models + pasted URLs + Browse. */
+function modelOptionsFor(kind: ModelKind, keep: string | null = null): [string, string][] {
+  const isClassifier = kind === 'classifier';
+  const seen = new Set<string>(['__none__', '__browse__']);
+  // `…/model/` and `…/model/model.json` are the same model: list it once.
+  // `keep` is the value the field must still accept (a saved project URL), so
+  // it wins over the other form of that model.
+  const families = new Map<string, [string, string]>();
+
+  const add = (label: string, value: string) => {
+    if (seen.has(value)) return;
+    seen.add(value);
+    const family = modelFamily(value);
+    const existing = families.get(family);
+    if (!existing) {
+      families.set(family, [label, value]);
+      return;
+    }
+    if (existing[1] === keep) return;
+    if (value === keep) families.set(family, [existing[0], value]);
+  };
+
+  for (const model of getModelGallery()) {
+    if (model.kind !== kind) continue;
+    const classes = model.labelCount
+      ? ` · ${model.labelCount} class${model.labelCount === 1 ? '' : 'es'}`
+      : '';
+    add(`${model.name}${classes}`, model.url);
+  }
+
+  for (const [url, customKind] of customModelUrls) {
+    if (customKind !== kind) continue;
+    add(`${friendlyModelName(url)} (custom)`, url);
+  }
+
+  return [
+    [isClassifier ? 'Choose model…' : 'Choose detector…', '__none__'],
+    ...families.values(),
+    [isClassifier ? 'Browse models…' : 'Browse detectors…', '__browse__'],
+  ];
+}
+
+/** Menu generator bound to a model kind, so each dropdown filters by type. */
+function modelMenuFor(kind: ModelKind) {
+  return function (this: Blockly.FieldDropdown): [string, string][] {
+    // While a project loads, the saved URL is not the field value yet.
+    const current =
+      this instanceof ModelUrlDropdown ? this.pendingUrl ?? this.getValue() : this.getValue();
+    const options = modelOptionsFor(kind, current || null);
+    if (current && current !== '__none__' && current !== '__browse__') {
+      if (!options.some(([, value]) => value === current)) {
+        // Last resort for a URL that was never registered: keep it usable.
+        options.splice(options.length - 1, 0, [`${friendlyModelName(current)} (custom)`, current]);
+      }
+    }
+    return options;
+  };
+}
+
+/**
+ * Dropdown whose value is a model URL. Saving a project with a pasted URL
+ * must keep working even when that URL is not in `models/index.json`.
+ */
+class ModelUrlDropdown extends Blockly.FieldDropdown {
+  private readonly modelKind: ModelKind;
+  /** URL being restored; the menu must keep this exact value selectable. */
+  pendingUrl: string | null = null;
+
+  constructor(kind: ModelKind) {
+    super(modelMenuFor(kind));
+    this.modelKind = kind;
+  }
+
+  override loadState(state: string) {
+    // Remember the saved URL *before* the base class validates it against the
+    // option list, otherwise a pasted URL would be rejected on reload.
+    rememberCustomModel(state, this.modelKind);
+    this.pendingUrl = typeof state === 'string' && state.trim() ? state.trim() : null;
+    this.getOptions(false);
+    super.loadState(state);
+    this.pendingUrl = null;
+  }
+
+  /** Re-select a URL after the menu options were rebuilt. */
+  restore(url: string) {
+    if (url) this.loadState(url);
+  }
+}
+
+/** Select a URL on a model dropdown, keeping pasted URLs as valid options. */
+function applyModelUrl(field: Blockly.FieldDropdown, kind: ModelKind, url: string) {
+  const trimmed = url.trim();
+  if (!trimmed) return;
+  if (field instanceof ModelUrlDropdown) {
+    field.restore(trimmed);
+    return;
+  }
+  rememberCustomModel(trimmed, kind);
+  // Refresh the cache so the chosen URL is an available option before setValue.
+  field.getOptions(false);
+  field.setValue(trimmed);
 }
 
 function objectLabelOptions(): [string, string][] {
@@ -91,34 +235,574 @@ function objectLabelMenu(this: Blockly.FieldDropdown): [string, string][] {
   return options;
 }
 
-function attachFilePicker(field: Blockly.FieldDropdown, kind: 'image' | 'video') {  field.setValidator((newValue) => {
-    if (newValue !== '__browse__') return newValue;
+const GALLERY_STYLE_ID = 'cvlab-gallery-style';
 
+function ensureGalleryStyles() {
+  if (document.getElementById(GALLERY_STYLE_ID)) return;
+  const style = document.createElement('style');
+  style.id = GALLERY_STYLE_ID;
+  style.textContent = `
+.cvlab-gallery{position:fixed;inset:0;z-index:40000;display:flex;align-items:center;justify-content:center;padding:20px;background:rgba(15,23,42,.55);}
+.cvlab-gallery-card{display:flex;flex-direction:column;width:min(880px,96vw);max-height:88vh;overflow:hidden;border-radius:16px;background:#FAF8F3;color:#1F2937;box-shadow:0 24px 60px rgba(15,23,42,.35);font-family:"Segoe UI",Inter,system-ui,sans-serif;}
+.cvlab-gallery-head{padding:16px 20px 8px;}
+.cvlab-gallery-head h3{margin:0 0 4px;font-size:18px;}
+.cvlab-gallery-head p{margin:0;font-size:13px;color:#6B7280;}
+.cvlab-gallery-body{overflow:auto;padding:4px 20px 14px;}
+.cvlab-gallery-group{margin:14px 0 6px;font-size:12px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:#6B7280;}
+.cvlab-gallery-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(118px,1fr));gap:10px;}
+.cvlab-gallery-item{display:flex;flex-direction:column;gap:6px;padding:6px;border:1px solid #E5E0D4;border-radius:10px;background:#fff;color:inherit;font:inherit;text-align:left;cursor:pointer;}
+.cvlab-gallery-item:hover{border-color:#0F766E;box-shadow:0 0 0 2px rgba(15,118,110,.16);}
+.cvlab-gallery-item img{display:block;width:100%;height:86px;object-fit:cover;border-radius:6px;background:#EEEAE0;}
+.cvlab-gallery-item video{display:block;width:100%;height:86px;object-fit:cover;border-radius:6px;background:#111827;}
+.cvlab-gallery-item span{font-size:12px;font-weight:600;line-height:1.2;}
+.cvlab-gallery-foot{display:flex;gap:10px;justify-content:flex-end;padding:12px 20px;border-top:1px solid #E8E2D4;background:#F3EFE6;}
+.cvlab-gallery-btn{border:0;border-radius:999px;padding:9px 16px;font:600 13px "Segoe UI",Inter,system-ui,sans-serif;cursor:pointer;}
+.cvlab-gallery-btn.primary{background:#0F766E;color:#fff;}
+.cvlab-gallery-btn.primary:hover{background:#0B5F58;}
+.cvlab-gallery-btn.ghost{border:1px solid #D6CFC0;background:#fff;color:#374151;}
+.cvlab-gallery-model{display:flex;flex-direction:column;gap:4px;padding:12px;border:1px solid #E5E0D4;border-radius:10px;background:#fff;color:inherit;font:inherit;text-align:left;cursor:pointer;}
+.cvlab-gallery-model:hover{border-color:#0F766E;box-shadow:0 0 0 2px rgba(15,118,110,.16);}
+.cvlab-gallery-model strong{font-size:14px;line-height:1.2;}
+.cvlab-gallery-model small{font-size:11px;line-height:1.35;color:#6B7280;}
+.cvlab-gallery-badge{align-self:flex-start;margin-top:auto;border-radius:999px;padding:2px 8px;font-size:10px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;background:#E6F4F1;color:#0F766E;}
+.cvlab-gallery-badge.detector{background:#FEF3C7;color:#92400E;}
+.cvlab-gallery-foot input{flex:1;min-width:0;border:1px solid #D6CFC0;border-radius:8px;padding:8px 10px;background:#fff;color:#1F2937;font:13px "Segoe UI",Inter,system-ui,sans-serif;}
+`;
+  document.head.appendChild(style);
+}
+
+/**
+ * Browse dialog for images: shows every folder of pictures packaged in
+ * `public/sample_image` (Leaf, Rice, X-ray, …) *and* lets the student upload a
+ * photo from their own computer.
+ */
+function openImageGallery(field: Blockly.FieldDropdown) {
+  if (document.querySelector('.cvlab-gallery')) return;
+  ensureGalleryStyles();
+
+  const backdrop = document.createElement('div');
+  backdrop.className = 'cvlab-gallery';
+  const card = document.createElement('div');
+  card.className = 'cvlab-gallery-card';
+
+  let observer: IntersectionObserver | null = null;
+  const close = () => {
+    observer?.disconnect();
+    backdrop.remove();
+    document.removeEventListener('keydown', onKey);
+  };
+  const onKey = (event: KeyboardEvent) => {
+    if (event.key === 'Escape') close();
+  };
+
+  const pick = async (sample: { id: string; name: string; url: string }) => {
+    rememberRecentSample(sample.id);
+    field.setOptions(imageOptions());
+    field.setValue(sample.id);
+    close();
+    try {
+      const image = await loadImageElement(sample.url);
+      stage.setImage(image, sample.name);
+    } catch {
+      /* the picture will still load on Run */
+    }
+  };
+
+  const head = document.createElement('div');
+  head.className = 'cvlab-gallery-head';
+  const title = document.createElement('h3');
+  title.textContent = 'Choose an image';
+  const hint = document.createElement('p');
+  hint.textContent = 'Your sample images, or a photo from this computer.';
+  head.append(title, hint);
+
+  const body = document.createElement('div');
+  body.className = 'cvlab-gallery-body';
+  const loading = document.createElement('div');
+  loading.className = 'cvlab-gallery-group';
+  loading.textContent = 'Loading images…';
+  body.appendChild(loading);
+
+  const foot = document.createElement('div');
+  foot.className = 'cvlab-gallery-foot';
+  const upload = document.createElement('button');
+  upload.type = 'button';
+  upload.className = 'cvlab-gallery-btn primary';
+  upload.textContent = 'Upload from computer…';
+  const cancel = document.createElement('button');
+  cancel.type = 'button';
+  cancel.className = 'cvlab-gallery-btn ghost';
+  cancel.textContent = 'Cancel';
+  cancel.addEventListener('click', close);
+  foot.append(upload, cancel);
+
+  upload.addEventListener('click', () => {
     const input = document.createElement('input');
     input.type = 'file';
-    input.accept = kind === 'image' ? 'image/*' : 'video/*';
+    input.accept = 'image/*';
     input.onchange = async () => {
       const file = input.files?.[0];
       if (!file) return;
-      if (kind === 'image') {
-        const sample = await addImageUpload(file);
-        field.setOptions(imageOptions());
-        field.setValue(sample.id);
-        // Immediately show the browsed image in the preview
-        try {
-          const image = await loadImageElement(sample.url);
-          stage.setImage(image, sample.name);
-        } catch {
-          /* ignore */
-        }
-      } else {
-        const clip = addVideoUpload(file);
-        field.setOptions(videoOptions());
-        field.setValue(clip.id);
+      const sample = await addImageUpload(file);
+      field.setOptions(imageOptions());
+      field.setValue(sample.id);
+      close();
+      try {
+        const image = await loadImageElement(sample.url);
+        stage.setImage(image, sample.name);
+      } catch {
+        /* ignore */
       }
     };
     input.click();
-    return null;
+  });
+
+  card.append(head, body, foot);
+  backdrop.appendChild(card);
+  backdrop.addEventListener('click', (event) => {
+    if (event.target === backdrop) close();
+  });
+  document.addEventListener('keydown', onKey);
+  document.body.appendChild(backdrop);
+
+  void loadGallerySamples().then((gallery) => {
+    loading.remove();
+    if (!backdrop.isConnected) return;
+    // The image picker must never offer videos: only pictures belong here.
+    const imageSamples = gallery.filter((sample) => !isVideoUrl(sample.url));
+    // Only fetch a thumbnail when it scrolls into view: the sample folders hold
+    // dozens of full-size photos.
+    observer =
+      typeof IntersectionObserver === 'undefined'
+        ? null
+        : new IntersectionObserver(
+            (entries) => {
+              for (const entry of entries) {
+                if (!entry.isIntersecting) continue;
+                const image = entry.target as HTMLImageElement;
+                const src = image.dataset.src;
+                if (src) {
+                  image.src = src;
+                  delete image.dataset.src;
+                }
+                observer?.unobserve(image);
+              }
+            },
+            { root: body, rootMargin: '160px' },
+          );
+
+    const groups: string[] = [];
+    for (const sample of imageSamples) {
+      if (sample.group && !groups.includes(sample.group)) groups.push(sample.group);
+    }
+    for (const group of groups) {
+      const items = imageSamples.filter((sample) => sample.group === group);
+      if (!items.length) continue;
+      const heading = document.createElement('div');
+      heading.className = 'cvlab-gallery-group';
+      heading.textContent = `${group} · ${items.length}`;
+      const grid = document.createElement('div');
+      grid.className = 'cvlab-gallery-grid';
+      for (const sample of items) {
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.className = 'cvlab-gallery-item';
+        button.title = sample.name;
+        const image = document.createElement('img');
+        image.alt = sample.name;
+        image.loading = 'lazy';
+        image.dataset.src = sample.thumb ?? sample.url;
+        const caption = document.createElement('span');
+        caption.textContent = sample.name;
+        button.append(image, caption);
+        button.addEventListener('click', () => {
+          void pick(sample);
+        });
+        grid.appendChild(button);
+        if (observer) observer.observe(image);
+        else image.src = sample.thumb ?? sample.url;
+      }
+      body.append(heading, grid);
+    }
+  });
+}
+
+/**
+ * Browse dialog for videos: shows the video folder from `public/sample_image/video`
+ * *and* lets the student upload a video from their own computer.
+ */
+function openVideoGallery(field: Blockly.FieldDropdown) {
+  if (document.querySelector('.cvlab-gallery')) return;
+  ensureGalleryStyles();
+
+  const backdrop = document.createElement('div');
+  backdrop.className = 'cvlab-gallery';
+  const card = document.createElement('div');
+  card.className = 'cvlab-gallery-card';
+
+  let observer: IntersectionObserver | null = null;
+  const close = () => {
+    observer?.disconnect();
+    backdrop.remove();
+    document.removeEventListener('keydown', onKey);
+  };
+  const onKey = (event: KeyboardEvent) => {
+    if (event.key === 'Escape') close();
+  };
+
+  const pick = (sample: { id: string; name: string; url: string }) => {
+    rememberRecentSample(sample.id);
+    field.setOptions(videoOptions());
+    field.setValue(sample.id);
+    close();
+    // Show the first frame on the preview so the pick is visible right away.
+    const video = document.createElement('video');
+    video.muted = true;
+    video.preload = 'auto';
+    video.src = sample.url;
+    video.onloadeddata = () => {
+      stage.setImage(video, sample.name);
+    };
+  };
+
+  const head = document.createElement('div');
+  head.className = 'cvlab-gallery-head';
+  const title = document.createElement('h3');
+  title.textContent = 'Choose a video';
+  const hint = document.createElement('p');
+  hint.textContent = 'Your sample videos, or a video from this computer.';
+  head.append(title, hint);
+
+  const body = document.createElement('div');
+  body.className = 'cvlab-gallery-body';
+  const loading = document.createElement('div');
+  loading.className = 'cvlab-gallery-group';
+  loading.textContent = 'Loading videos…';
+  body.appendChild(loading);
+
+  const foot = document.createElement('div');
+  foot.className = 'cvlab-gallery-foot';
+  const upload = document.createElement('button');
+  upload.type = 'button';
+  upload.className = 'cvlab-gallery-btn primary';
+  upload.textContent = 'Upload from computer…';
+  const cancel = document.createElement('button');
+  cancel.type = 'button';
+  cancel.className = 'cvlab-gallery-btn ghost';
+  cancel.textContent = 'Cancel';
+  cancel.addEventListener('click', close);
+  foot.append(upload, cancel);
+
+  upload.addEventListener('click', () => {
+    const input = document.createElement('input');
+    input.type = 'file';
+    input.accept = 'video/*';
+    input.onchange = () => {
+      const file = input.files?.[0];
+      if (!file) return;
+      const clip = addVideoUpload(file);
+      field.setOptions(videoOptions());
+      field.setValue(clip.id);
+      close();
+      // Show the first frame of the chosen video on the preview stage.
+      const video = document.createElement('video');
+      video.src = clip.url;
+      video.muted = true;
+      video.onloadeddata = () => {
+        stage.setImage(video, clip.name);
+      };
+    };
+    input.click();
+  });
+
+  card.append(head, body, foot);
+  backdrop.appendChild(card);
+  backdrop.addEventListener('click', (event) => {
+    if (event.target === backdrop) close();
+  });
+  document.addEventListener('keydown', onKey);
+  document.body.appendChild(backdrop);
+
+  void loadGallerySamples().then((gallery) => {
+    loading.remove();
+    if (!backdrop.isConnected) return;
+    // The video picker must only offer video files, never pictures.
+    const videoSamples = gallery.filter((sample) => isVideoUrl(sample.url));
+
+    observer =
+      typeof IntersectionObserver === 'undefined'
+        ? null
+        : new IntersectionObserver(
+            (entries) => {
+              for (const entry of entries) {
+                if (!entry.isIntersecting) continue;
+                const videoEl = entry.target as HTMLVideoElement;
+                const src = videoEl.dataset.src;
+                if (src) {
+                  videoEl.src = src;
+                  delete videoEl.dataset.src;
+                }
+                observer?.unobserve(videoEl);
+              }
+            },
+            { root: body, rootMargin: '160px' },
+          );
+
+    const groups: string[] = [];
+    for (const sample of videoSamples) {
+      if (sample.group && !groups.includes(sample.group)) groups.push(sample.group);
+    }
+    for (const group of groups) {
+      const items = videoSamples.filter((sample) => sample.group === group);
+      if (!items.length) continue;
+      const heading = document.createElement('div');
+      heading.className = 'cvlab-gallery-group';
+      heading.textContent = `${group} · ${items.length}`;
+      const grid = document.createElement('div');
+      grid.className = 'cvlab-gallery-grid';
+      for (const sample of items) {
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.className = 'cvlab-gallery-item';
+        button.title = sample.name;
+        const video = document.createElement('video');
+        video.muted = true;
+        video.preload = 'auto';
+        video.dataset.src = sample.url;
+        const caption = document.createElement('span');
+        caption.textContent = sample.name;
+        button.append(video, caption);
+        button.addEventListener('click', () => {
+          pick(sample);
+        });
+        grid.appendChild(button);
+        if (observer) observer.observe(video);
+        else video.src = sample.url;
+      }
+      body.append(heading, grid);
+    }
+  });
+}
+
+/**
+ * Browse dialog for models. `kind` decides what is listed:
+ * classifiers for `model load`, detectors for `object load`.
+ * The footer also accepts a pasted model URL.
+ */
+function openModelGallery(kind: ModelKind, apply: (url: string) => void) {
+  if (document.querySelector('.cvlab-gallery')) return;
+  ensureGalleryStyles();
+
+  const backdrop = document.createElement('div');
+  backdrop.className = 'cvlab-gallery';
+  const card = document.createElement('div');
+  card.className = 'cvlab-gallery-card';
+
+  const close = () => {
+    backdrop.remove();
+    document.removeEventListener('keydown', onKey);
+  };
+  const onKey = (event: KeyboardEvent) => {
+    if (event.key === 'Escape') close();
+  };
+
+  const pick = (url: string) => {
+    apply(url);
+    close();
+  };
+
+  const head = document.createElement('div');
+  head.className = 'cvlab-gallery-head';
+  const title = document.createElement('h3');
+  title.textContent = kind === 'classifier' ? 'Choose a classifier model' : 'Choose a detector model';
+  const hint = document.createElement('p');
+  hint.textContent =
+    kind === 'classifier'
+      ? 'Models packaged in public/models. New folders appear here automatically.'
+      : 'Object detectors packaged in public/models. New folders appear here automatically.';
+  head.append(title, hint);
+
+  const body = document.createElement('div');
+  body.className = 'cvlab-gallery-body';
+  const loading = document.createElement('div');
+  loading.className = 'cvlab-gallery-group';
+  loading.textContent = 'Loading models…';
+  body.appendChild(loading);
+
+  const foot = document.createElement('div');
+  foot.className = 'cvlab-gallery-foot';
+  const input = document.createElement('input');
+  input.type = 'url';
+  input.spellcheck = false;
+  input.placeholder = 'Paste a model.json or folder URL…';
+  const useUrl = document.createElement('button');
+  useUrl.type = 'button';
+  useUrl.className = 'cvlab-gallery-btn primary';
+  useUrl.textContent = 'Use this URL';
+  const cancel = document.createElement('button');
+  cancel.type = 'button';
+  cancel.className = 'cvlab-gallery-btn ghost';
+  cancel.textContent = 'Cancel';
+  cancel.addEventListener('click', close);
+
+  const submit = () => {
+    const url = input.value.trim();
+    if (!url) {
+      input.focus();
+      return;
+    }
+    pick(url);
+  };
+  useUrl.addEventListener('click', submit);
+  input.addEventListener('keydown', (event) => {
+    if (event.key !== 'Enter') return;
+    event.preventDefault();
+    submit();
+  });
+
+  foot.append(input, useUrl, cancel);
+
+  card.append(head, body, foot);
+  backdrop.appendChild(card);
+  backdrop.addEventListener('click', (event) => {
+    if (event.target === backdrop) close();
+  });
+  document.addEventListener('keydown', onKey);
+  document.body.appendChild(backdrop);
+
+  void loadModelGallery().then((gallery) => {
+    loading.remove();
+    if (!backdrop.isConnected) return;
+
+    const items = gallery.filter((model) => model.kind === kind);
+    const heading = document.createElement('div');
+    heading.className = 'cvlab-gallery-group';
+    heading.textContent =
+      kind === 'classifier'
+        ? `Classifiers · ${items.length}`
+        : `Detectors · ${items.length}`;
+
+    if (!items.length) {
+      const empty = document.createElement('p');
+      empty.textContent =
+        kind === 'classifier'
+          ? 'No classifier models in public/models yet. Paste a URL below.'
+          : 'No detector models in public/models yet. Paste a URL below.';
+      body.append(heading, empty);
+      return;
+    }
+
+    const grid = document.createElement('div');
+    grid.className = 'cvlab-gallery-grid';
+    for (const model of items) {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'cvlab-gallery-model';
+      button.title = model.url;
+
+      const name = document.createElement('strong');
+      name.textContent = model.name;
+      const classes = document.createElement('small');
+      classes.textContent = model.labelCount
+        ? `${model.labelCount} class${model.labelCount === 1 ? '' : 'es'}`
+        : 'Model';
+      const badge = document.createElement('span');
+      badge.className = `cvlab-gallery-badge${kind === 'detector' ? ' detector' : ''}`;
+      badge.textContent = kind === 'classifier' ? 'Classifier' : 'Detector';
+      button.append(name, classes);
+
+      if (model.labels.length) {
+        const preview = document.createElement('small');
+        preview.textContent = `${model.labels.slice(0, 3).join(' · ')}${
+          model.labels.length > 3 ? ' …' : ''
+        }`;
+        button.appendChild(preview);
+      }
+
+      button.appendChild(badge);
+      button.addEventListener('click', () => pick(model.url));
+      grid.appendChild(button);
+    }
+
+    body.append(heading, grid);
+  });
+}
+
+/** `model load` Browse: only classifiers. */
+function attachModelPicker(field: Blockly.FieldDropdown) {
+  field.setValidator((newValue) => {
+    if (newValue !== '__browse__') return newValue;
+
+    // Never open a dialog while a block is being created or a project is
+    // loading: wait until the student actually picks "Browse…".
+    const activation = typeof navigator !== 'undefined' ? navigator.userActivation : undefined;
+    if (activation && !activation.isActive) return field.getValue();
+
+    openModelGallery('classifier', (url) => applyModelUrl(field, 'classifier', url));
+    return field.getValue();
+  });
+}
+
+/** `object load` Browse: only detectors; fills the URL and switches KIND. */
+function attachDetectorPicker(
+  browse: Blockly.FieldDropdown,
+  urlField: Blockly.FieldTextInput,
+) {
+  browse.setValidator((newValue) => {
+    if (newValue === '__none__') return newValue;
+
+    if (newValue !== '__browse__') {
+      // A detector picked straight from the menu.
+      rememberCustomModel(newValue, 'detector');
+      browse.getSourceBlock()?.getField('KIND')?.setValue('tfjs');
+      urlField.setValue(newValue);
+      return '__none__';
+    }
+
+    const activation = typeof navigator !== 'undefined' ? navigator.userActivation : undefined;
+    if (activation && !activation.isActive) return browse.getValue();
+
+    openModelGallery('detector', (url) => {
+      browse.getSourceBlock()?.getField('KIND')?.setValue('tfjs');
+      urlField.setValue(url);
+      browse.setValue('__none__');
+    });
+    return browse.getValue();
+  });
+}
+
+function attachFilePicker(field: Blockly.FieldDropdown, kind: 'image' | 'video') {
+  field.setValidator((newValue) => {
+    if (newValue !== '__browse__') return newValue;
+
+    // Never open a dialog while a block is being created or a project is
+    // loading: wait until the student actually picks "Browse…".
+    const activation = typeof navigator !== 'undefined' ? navigator.userActivation : undefined;
+    if (activation && !activation.isActive) return field.getValue();
+
+    if (kind === 'image') {
+      openImageGallery(field);
+      return field.getValue();
+    }
+
+    if (kind === 'video') {
+      openVideoGallery(field);
+      return field.getValue();
+    }
+
+    // Fallback: open computer file picker for video
+    const input = document.createElement('input');
+    input.type = 'file';
+    input.accept = 'video/*';
+    input.onchange = () => {
+      const file = input.files?.[0];
+      if (!file) return;
+      const clip = addVideoUpload(file);
+      field.setOptions(videoOptions());
+      field.setValue(clip.id);
+    };
+    input.click();
+    return field.getValue();
   });
 }
 
@@ -836,10 +1520,13 @@ Blockly.common.defineBlocks({
       this.appendDummyInput()
         .appendField('load image')
         .appendField(field, 'SRC');
+      // Start on the harmless placeholder: dragging the block in must never
+      // open a file dialog or silently pick an old picture.
+      field.setValue('__none__');
       this.setPreviousStatement(true, null);
       this.setNextStatement(true, null);
       this.setStyle('media_style');
-      this.setTooltip('Browse for a picture on your computer.');
+      this.setTooltip('Pick a picture from the dropdown, or choose Browse… to add one from your computer.');
     },
   },
   media_camera: {
@@ -1138,13 +1825,17 @@ Blockly.common.defineBlocks({
 Blockly.common.defineBlocks({
   model_load: {
     init(this: Blockly.Block) {
+      const field = new ModelUrlDropdown('classifier');
+      attachModelPicker(field);
       this.appendDummyInput()
         .appendField('model load')
-        .appendField(new Blockly.FieldTextInput(''), 'URL');
+        .appendField(field, 'URL');
       this.setPreviousStatement(true, null);
       this.setNextStatement(true, null);
       this.setStyle('model_style');
-      this.setTooltip('Load a Teachable Machine model from its share link.');
+      this.setTooltip(
+        'Pick a packaged classifier from Browse, or paste any Teachable Machine link. Press Run to load it.',
+      );
     },
   },
   model_predict: {
@@ -1223,6 +1914,9 @@ Blockly.common.defineBlocks({
 Blockly.common.defineBlocks({
   object_load: {
     init(this: Blockly.Block) {
+      const urlField = new Blockly.FieldTextInput('');
+      const browse = new Blockly.FieldDropdown(modelMenuFor('detector'));
+      attachDetectorPicker(browse, urlField);
       this.appendDummyInput()
         .appendField('object load')
         .appendField(
@@ -1232,12 +1926,15 @@ Blockly.common.defineBlocks({
           ]),
           'KIND',
         )
-        .appendField(new Blockly.FieldTextInput(''), 'URL');
+        .appendField(urlField, 'URL');
+      this.appendDummyInput()
+        .appendField('browse')
+        .appendField(browse, 'BROWSE');
       this.setPreviousStatement(true, null);
       this.setNextStatement(true, null);
       this.setStyle('object_style');
       this.setTooltip(
-        'Load the built-in COCO-SSD model, or a custom TFJS detector from a model.json / folder URL.',
+        'Load the built-in COCO-SSD model, or pick a custom TFJS detector from Browse (or paste its model.json / folder URL).',
       );
     },
   },
@@ -1561,6 +2258,32 @@ export function refreshMediaFields(workspace: Blockly.Workspace) {
         ([, value]) => value === current,
       );
       if (stillValid) src.setValue(current);
+    }
+  }
+}
+
+/** Re-read the packaged model list into every open model / detector block. */
+export function refreshModelFields(workspace: Blockly.Workspace) {
+  for (const block of workspace.getAllBlocks(false)) {
+    if (block.type === 'model_load') {
+      const field = block.getField('URL');
+      if (!(field instanceof ModelUrlDropdown)) continue;
+      const current = field.getValue();
+      field.setOptions(modelMenuFor('classifier'));
+      // `setOptions` resets the selection, so put the saved model back.
+      if (current) field.restore(current);
+      continue;
+    }
+
+    if (block.type === 'object_load') {
+      const browse = block.getField('BROWSE');
+      if (!(browse instanceof Blockly.FieldDropdown)) continue;
+      const current = browse.getValue();
+      if (current && current !== '__none__' && current !== '__browse__') {
+        rememberCustomModel(current, 'detector');
+      }
+      browse.setOptions(modelMenuFor('detector'));
+      browse.setValue(current && current !== '__browse__' ? current : '__none__');
     }
   }
 }

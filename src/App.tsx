@@ -2,7 +2,6 @@ import { Header } from './components/Header';
 import { PreviewPane } from './components/PreviewPane';
 import { Toasts } from './components/Toasts';
 import { WorkspacePane } from './components/WorkspacePane';
-
 export default function App() {
   return (
     <div className="app">
