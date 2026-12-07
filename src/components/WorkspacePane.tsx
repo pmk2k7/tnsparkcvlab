@@ -1,7 +1,11 @@
 import { useEffect, useRef } from 'react';
 import * as Blockly from 'blockly';
 import { milkTheme, CATEGORY_COLORS } from '../lib/theme';
-import { toolbox } from '../lib/toolbox';
+import {
+  toolbox,
+  DISPLAY_CATEGORY_CALLBACK,
+  displayFlyoutItems,
+} from '../lib/toolbox';
 import { refreshMediaFields, refreshModelFields } from '../lib/blocks';
 import { loadGallerySamples, onSamplesChanged } from '../lib/samples';
 import { loadModelGallery, onModelsChanged } from '../lib/models';
@@ -76,6 +80,10 @@ export function WorkspacePane() {
       sounds: false,
       horizontalLayout: false,
     });
+
+    workspace.registerToolboxCategoryCallback(DISPLAY_CATEGORY_CALLBACK, (target) =>
+      displayFlyoutItems(target),
+    );
 
     decorateToolbox(workspace);
     const store = useLab.getState();

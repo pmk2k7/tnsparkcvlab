@@ -1375,6 +1375,31 @@ Blockly.common.defineBlocks({
       this.setTooltip('True when the condition is false.');
     },
   },
+  logic_compare: {
+    init(this: Blockly.Block) {
+      this.appendValueInput('A');
+      this.appendValueInput('B')
+        .appendField(
+          new Blockly.FieldDropdown([
+            ['=', 'EQ'],
+            ['≠', 'NEQ'],
+            ['>', 'GT'],
+            ['>=', 'GTE'],
+            ['<', 'LT'],
+            ['<=', 'LTE'],
+          ]),
+          'OP',
+        );
+      this.setInputsInline(true);
+      this.setOutput(true, 'Boolean');
+      this.setStyle('control_style');
+      this.setTooltip(
+        'Compare two values (numbers or text). Connect the result to an if / if-else block.',
+      );
+      shadowNumber(this, 'A', 0);
+      shadowNumber(this, 'B', 0);
+    },
+  },
 
   /* Display blocks - draw results onto the preview stage */
   display_text: {
@@ -2183,6 +2208,30 @@ function addColourAndThickness(block: Blockly.Block) {
 }
 
 Blockly.common.defineBlocks({
+  display_alert_sound: {
+    init(this: Blockly.Block) {
+      this.appendDummyInput()
+        .appendField('play alert sound')
+        .appendField(
+          new Blockly.FieldDropdown([
+            ['beep', 'beep'],
+            ['alarm', 'alarm'],
+            ['success', 'success'],
+            ['error', 'error'],
+          ]),
+          'SOUND',
+        )
+        .appendField('volume')
+        .appendField(new Blockly.FieldNumber(70, 0, 100, 1), 'VOLUME')
+        .appendField('%');
+      this.setPreviousStatement(true, null);
+      this.setNextStatement(true, null);
+      this.setStyle('display_style');
+      this.setTooltip(
+        'Play a short alert sound. Use alarm for warnings, success for a positive result.',
+      );
+    },
+  },
   display_draw_box: {
     init(this: Blockly.Block) {
       this.appendDummyInput().appendField('draw box');

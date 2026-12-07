@@ -1,4 +1,47 @@
-import type * as Blockly from 'blockly';
+import * as Blockly from 'blockly';
+
+export const DISPLAY_CATEGORY_CALLBACK = 'CVLAB_DISPLAY';
+
+/**
+ * Display category flyout. Besides the drawing / text blocks it also holds the
+ * standard Blockly variable tools, so a teacher can create a variable without
+ * leaving the category they are already using.
+ */
+function withNumberShadow(
+  items: Blockly.utils.toolbox.FlyoutItemInfoArray,
+): Blockly.utils.toolbox.FlyoutItemInfoArray {
+  return items.map((item) => {
+    const block = item as Blockly.utils.toolbox.BlockInfo;
+    if (item.kind === 'block' && block.type === 'variables_set') {
+      return {
+        ...block,
+        inputs: {
+          ...(block.inputs ?? {}),
+          VALUE: { shadow: { type: 'math_number', fields: { NUM: 0 } } },
+        },
+      };
+    }
+    return item;
+  });
+}
+
+export function displayFlyoutItems(
+  workspace: Blockly.WorkspaceSvg,
+): Blockly.utils.toolbox.FlyoutItemInfoArray {
+  return [
+    { kind: 'label', text: 'Variables' },
+    // Button + set / change / get blocks for the variables that already exist.
+    ...withNumberShadow(Blockly.Variables.flyoutCategory(workspace)),
+    { kind: 'sep' },
+    { kind: 'block', type: 'display_value' },
+    { kind: 'block', type: 'display_text' },
+    { kind: 'block', type: 'display_alert_sound' },
+    { kind: 'block', type: 'display_draw_box' },
+    { kind: 'block', type: 'display_draw_line' },
+    { kind: 'block', type: 'display_draw_circle' },
+    { kind: 'block', type: 'display_clear_drawings' },
+  ];
+}
 
 export const toolbox: Blockly.utils.toolbox.ToolboxDefinition = {
   kind: 'categoryToolbox',
@@ -23,6 +66,7 @@ export const toolbox: Blockly.utils.toolbox.ToolboxDefinition = {
         { kind: 'block', type: 'control_repeat_until' },
         { kind: 'block', type: 'control_if_value' },
         { kind: 'block', type: 'control_if_else_value' },
+        { kind: 'block', type: 'logic_compare' },
         { kind: 'block', type: 'logic_and' },
         { kind: 'block', type: 'logic_or' },
         { kind: 'block', type: 'logic_not' },
@@ -34,14 +78,7 @@ export const toolbox: Blockly.utils.toolbox.ToolboxDefinition = {
       kind: 'category',
       name: 'Display',
       categorystyle: 'display_category',
-      contents: [
-        { kind: 'block', type: 'display_value' },
-        { kind: 'block', type: 'display_text' },
-        { kind: 'block', type: 'display_draw_box' },
-        { kind: 'block', type: 'display_draw_line' },
-        { kind: 'block', type: 'display_draw_circle' },
-        { kind: 'block', type: 'display_clear_drawings' },
-      ],
+      custom: DISPLAY_CATEGORY_CALLBACK,
     },
     {
       kind: 'category',

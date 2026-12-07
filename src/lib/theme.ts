@@ -82,6 +82,11 @@ export const milkTheme = Blockly.Theme.defineTheme('milklab', {
       colourSecondary: '#4D7C0F',
       colourTertiary: '#3F6212',
     },
+    variable_blocks: {
+      colourPrimary: '#8B5CF6',
+      colourSecondary: '#7C3AED',
+      colourTertiary: '#6D28D9',
+    },
   },
   categoryStyles: {
     events_category: { colour: '#FFBF00' },

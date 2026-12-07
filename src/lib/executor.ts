@@ -35,6 +35,7 @@ import {
   type ThresholdMethod,
 } from './imageops';
 import { getSample, getVideo, loadImageElement, pickRandomSample, addSnapshotSample } from './samples';
+import { playAlertSound } from './sound';
 import {
   analyzePose,
   analyzeHand,
@@ -126,6 +127,7 @@ export class Runner {
   private cameraLastPushed: ImageData | null = null;
   private streamOwned = new Set<string>();
   private rps = { player: '', cpu: '', result: '' };
+  private variables = new Map<string, unknown>();
 
   constructor(
     private workspace: Blockly.WorkspaceSvg,
@@ -247,6 +249,7 @@ export class Runner {
 
     this.startedAt = performance.now();
     this.streamOwned.clear();
+    this.variables.clear();
     detectorState.resetRun();
     spotState.resetRun();
     this.hooks.setRunning(true);
@@ -295,6 +298,71 @@ export class Runner {
   private async numberInput(block: Blockly.Block, name: string, fallback: number) {
     const value = Number(await this.evaluate(block.getInputTargetBlock(name)));
     return Number.isFinite(value) ? value : fallback;
+  }
+
+  private variableName(id: string) {
+    return this.workspace.getVariableMap().getVariableById(id)?.getName() ?? 'variable';
+  }
+
+  private formatValue(value: unknown) {
+    return typeof value === 'number' ? String(value) : String(value ?? '—');
+  }
+
+  /**
+   * Compare two values for the `logic_compare` block. Numbers (including
+   * numeric strings such as "42") are compared numerically; everything else is
+   * compared as text, so model labels can be checked too.
+   */
+  private compareValues(a: unknown, b: unknown, op: string) {
+    const asNumber = (value: unknown): number | null => {
+      if (typeof value === 'number') return Number.isFinite(value) ? value : null;
+      if (typeof value === 'boolean') return value ? 1 : 0;
+      if (typeof value === 'string' && value.trim() !== '') {
+        const parsed = Number(value);
+        return Number.isFinite(parsed) ? parsed : null;
+      }
+      return null;
+    };
+
+    const leftNumber = asNumber(a);
+    const rightNumber = asNumber(b);
+    if (leftNumber !== null && rightNumber !== null) {
+      switch (op) {
+        case 'EQ':
+          return leftNumber === rightNumber;
+        case 'NEQ':
+          return leftNumber !== rightNumber;
+        case 'GT':
+          return leftNumber > rightNumber;
+        case 'GTE':
+          return leftNumber >= rightNumber;
+        case 'LT':
+          return leftNumber < rightNumber;
+        case 'LTE':
+          return leftNumber <= rightNumber;
+        default:
+          return false;
+      }
+    }
+
+    const left = String(a ?? '');
+    const right = String(b ?? '');
+    switch (op) {
+      case 'EQ':
+        return left === right;
+      case 'NEQ':
+        return left !== right;
+      case 'GT':
+        return left > right;
+      case 'GTE':
+        return left >= right;
+      case 'LT':
+        return left < right;
+      case 'LTE':
+        return left <= right;
+      default:
+        return false;
+    }
   }
 
   private condition(block: Blockly.Block) {
@@ -402,6 +470,15 @@ export class Runner {
         return isSameFace(0);
       case 'hb_face_match':
         return getFaceMatchScore(0);
+      case 'variables_get': {
+        const id = String(block.getFieldValue('VAR') ?? '');
+        return this.variables.get(id) ?? 0;
+      }
+      case 'logic_compare': {
+        const a = await this.evaluate(block.getInputTargetBlock('A'));
+        const b = await this.evaluate(block.getInputTargetBlock('B'));
+        return this.compareValues(a, b, String(block.getFieldValue('OP') ?? 'EQ'));
+      }
       case 'logic_and': {
         const a = Boolean(await this.evaluate(block.getInputTargetBlock('A')));
         const b = Boolean(await this.evaluate(block.getInputTargetBlock('B')));
@@ -561,6 +638,24 @@ export class Runner {
       }
       case 'control_stop_all':
         throw new StopSignal('Stopped by the “stop all” block');
+
+      /* ---------------------------- variables --------------------------- */
+      case 'variables_set': {
+        const id = String(block.getFieldValue('VAR') ?? '');
+        const value = await this.evaluate(block.getInputTargetBlock('VALUE'));
+        this.variables.set(id, value);
+        this.hooks.log(`${this.variableName(id)} = ${this.formatValue(value)}`, 'info');
+        break;
+      }
+      case 'math_change': {
+        const id = String(block.getFieldValue('VAR') ?? '');
+        const delta = Number(await this.evaluate(block.getInputTargetBlock('DELTA'))) || 0;
+        const current = Number(this.variables.get(id) ?? 0) || 0;
+        const next = current + delta;
+        this.variables.set(id, next);
+        this.hooks.log(`${this.variableName(id)} = ${next}`, 'info');
+        break;
+      }
 
       /* ------------------------------ media ----------------------------- */
       case 'media_camera_toggle': {
@@ -888,6 +983,17 @@ export class Runner {
         const text = parts.length ? parts.join(' ') : '-';
         stage.setDisplay(text);
         this.hooks.log(`Showing "${text}" on preview`, 'info');
+        break;
+      }
+      case 'display_alert_sound': {
+        const sound = String(block.getFieldValue('SOUND') ?? 'beep');
+        const volume = Math.max(0, Math.min(100, this.numberField(block, 'VOLUME', 70)));
+        try {
+          playAlertSound(sound, volume);
+          this.hooks.log(`Alert sound: ${sound}`, 'info');
+        } catch {
+          this.hooks.log('Alert sound is not available in this browser.', 'warn');
+        }
         break;
       }
       case 'display_draw_box':
