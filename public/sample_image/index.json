@@ -1,5 +1,5 @@
 {
-  "generated": "2026-12-07T02:13:51.466Z",
+  "generated": "2026-12-07T09:40:06.052Z",
   "folders": [
     {
       "folder": "Leaf",
@@ -188,6 +188,44 @@
         {
           "file": "rice-sample.png",
           "thumb": "sample_image/thumbs/Rice/rice-sample.jpg"
+        }
+      ]
+    },
+    {
+      "folder": "traficsign",
+      "files": [
+        {
+          "file": "green_sign.png",
+          "thumb": "sample_image/traficsign/green_sign.png"
+        },
+        {
+          "file": "green.png",
+          "thumb": "sample_image/traficsign/green.png"
+        },
+        {
+          "file": "red_sign.png",
+          "thumb": "sample_image/traficsign/red_sign.png"
+        },
+        {
+          "file": "red.png",
+          "thumb": "sample_image/traficsign/red.png"
+        },
+        {
+          "file": "yellow_sign.png",
+          "thumb": "sample_image/traficsign/yellow_sign.png"
+        },
+        {
+          "file": "yellow.png",
+          "thumb": "sample_image/traficsign/yellow.png"
+        }
+      ]
+    },
+    {
+      "folder": "video",
+      "files": [
+        {
+          "file": "trafic_signal.mp4",
+          "thumb": "sample_image/video/trafic_signal.mp4"
         }
       ]
     },
