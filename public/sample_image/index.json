@@ -267,6 +267,10 @@
         {
           "file": "x-ray-skull-from-right-side.jpg",
           "thumb": "sample_image/thumbs/xray/x-ray-skull-from-right-side.jpg"
+        },
+         {
+          "file": "Brain_MRI_1.jpg",
+          "thumb": "sample_image/Brain_MRI_1.jpg"
         }
       ]
     }
