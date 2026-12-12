@@ -98,6 +98,26 @@ npm run build      # type-check and build to dist/
 npm run preview    # serve the built app
 ```
 
+## Testing
+
+```bash
+npm test           # vitest — image pipeline + store (unit, node)
+npm run test:e2e   # playwright — real browser flows against the production build
+npm run lint       # oxlint (typescript / react / a11y rules)
+npm run format     # prettier — write formatting
+```
+
+`npm run test:e2e` builds the app, starts `vite preview` on port 4174 and runs the
+suite in `e2e/`: startup with a clean console, running a shared pipeline, picking a
+picture from the Browse gallery, export, share link, and the offline service-worker
+shell. On first run `npx playwright install chromium` downloads the browser.
+
+### Error tracking (optional)
+
+Set `VITE_SENTRY_DSN` (see `.env.example`) when building to report uncaught errors
+and crashes to Sentry. Without it the app runs with **no telemetry and no outbound
+error requests**.
+
 ## Deploy
 
 The app is a static site: `npm run build` writes everything to `dist/`.

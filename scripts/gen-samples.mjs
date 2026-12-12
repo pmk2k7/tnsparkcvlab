@@ -29,6 +29,22 @@ function readJson(file) {
   }
 }
 
+/**
+ * Writes a manifest only when its contents actually changed, so repeated
+ * `dev` / `build` / test runs do not churn the `generated` timestamp and
+ * dirty the git working tree.
+ */
+function writeIfChanged(file, manifest) {
+  const existing = readJson(file);
+  if (existing) {
+    const { generated: _kept, ...oldBody } = existing;
+    const { generated: _fresh, ...newBody } = manifest;
+    if (JSON.stringify(oldBody) === JSON.stringify(newBody)) return false;
+  }
+  writeFileSync(file, `${JSON.stringify(manifest, null, 2)}\n`);
+  return true;
+}
+
 /* --------------------------------- images --------------------------------- */
 
 function buildImages() {
@@ -77,11 +93,13 @@ function buildImages() {
   }
 
   const manifest = { generated: new Date().toISOString(), folders };
-  writeFileSync(join(IMAGE_ROOT, 'index.json'), `${JSON.stringify(manifest, null, 2)}\n`);
+  const changed = writeIfChanged(join(IMAGE_ROOT, 'index.json'), manifest);
 
   const total = folders.reduce((sum, folder) => sum + folder.files.length, 0);
   console.log(
-    `[samples] ${folders.length} folder(s), ${total} file(s) → public/sample_image/index.json`,
+    changed
+      ? `[samples] ${folders.length} folder(s), ${total} file(s) → public/sample_image/index.json`
+      : `[samples] ${folders.length} folder(s), ${total} file(s) — unchanged`,
   );
 }
 
@@ -179,8 +197,12 @@ function buildModels() {
   }
 
   const manifest = { generated: new Date().toISOString(), models };
-  writeFileSync(join(MODEL_ROOT, 'index.json'), `${JSON.stringify(manifest, null, 2)}\n`);
-  console.log(`[models] ${models.length} model(s) → public/models/index.json`);
+  const changed = writeIfChanged(join(MODEL_ROOT, 'index.json'), manifest);
+  console.log(
+    changed
+      ? `[models] ${models.length} model(s) → public/models/index.json`
+      : `[models] ${models.length} model(s) — unchanged`,
+  );
 }
 
 buildImages();

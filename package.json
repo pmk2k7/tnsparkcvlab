@@ -13,9 +13,11 @@
     "lint": "oxlint src",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
-    "test": "vitest run"
+    "test": "vitest run",
+    "test:e2e": "playwright test"
   },
   "dependencies": {
+    "@sentry/react": "^11.27.0",
     "@teachablemachine/image": "^0.8.5",
     "@tensorflow-models/coco-ssd": "^2.2.3",
     "@tensorflow-models/handpose": "^0.1.0",
@@ -30,6 +32,7 @@
     "zustand": "^5.1.0"
   },
   "devDependencies": {
+    "@playwright/test": "^1.66.0",
     "@types/leaflet": "^1.9.23",
     "@types/qrcode": "^1.5.6",
     "@types/react": "^19.3.3",
