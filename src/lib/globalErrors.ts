@@ -3,6 +3,7 @@
  * everything else (async rejections, stray runtime faults) so a failure is
  * logged instead of leaving a silently dead tab.
  */
+import { captureException } from './telemetry';
 export function installGlobalErrorHandlers() {
   const seen = new Set<string>();
 
@@ -26,4 +27,5 @@ export function installGlobalErrorHandlers() {
 function report(reason: unknown) {
   const error = reason instanceof Error ? reason : new Error(String(reason));
   console.error('[CV Lab] Unhandled error:', error);
+  captureException(error, { source: 'global-error-handler' });
 }

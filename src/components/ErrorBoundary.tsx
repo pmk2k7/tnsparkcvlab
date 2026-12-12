@@ -1,4 +1,5 @@
 import { Component, type ErrorInfo, type ReactNode } from 'react';
+import { captureException } from '../lib/telemetry';
 
 type Props = {
   children: ReactNode;
@@ -24,6 +25,10 @@ export class ErrorBoundary extends Component<Props, State> {
   componentDidCatch(error: Error, info: ErrorInfo) {
     // Keep the message visible for the user and structured for the console.
     console.error(`[CV Lab] ${this.props.area ?? 'UI'} crashed:`, error, info.componentStack);
+    captureException(error, {
+      area: this.props.area ?? 'UI',
+      componentStack: info.componentStack ?? '',
+    });
   }
 
   reset = () => this.setState({ error: null });

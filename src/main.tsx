@@ -2,10 +2,12 @@ import { createRoot } from 'react-dom/client';
 import App from './App';
 import './lib/blocks';
 import { installGlobalErrorHandlers } from './lib/globalErrors';
+import { initTelemetry } from './lib/telemetry';
 import './styles/app.css';
 import './styles/pair.css';
 import './styles/error-boundary.css';
 
+initTelemetry();
 installGlobalErrorHandlers();
 
 const root = document.getElementById('root');
