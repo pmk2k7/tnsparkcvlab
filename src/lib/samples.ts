@@ -118,7 +118,10 @@ for (const [folder, entries] of [
 }
 
 function galleryId(file: string) {
-  return `gal-${file.replace(/\.[^.]+$/, '').replace(/[^a-z0-9]+/gi, '-').toLowerCase()}`;
+  return `gal-${file
+    .replace(/\.[^.]+$/, '')
+    .replace(/[^a-z0-9]+/gi, '-')
+    .toLowerCase()}`;
 }
 
 function prettify(text: string) {
@@ -129,9 +132,7 @@ function prettify(text: string) {
     .replace(/\s+/g, ' ')
     .trim()
     .split(' ');
-  return words
-    .map((word) => (word ? word[0].toUpperCase() + word.slice(1) : word))
-    .join(' ');
+  return words.map((word) => (word ? word[0].toUpperCase() + word.slice(1) : word)).join(' ');
 }
 
 function groupTitle(folder: string) {
@@ -276,9 +277,7 @@ export function rememberRecentSample(id: string) {
 }
 
 export function getRecentSamples(): Sample[] {
-  return recent
-    .map((id) => getSample(id))
-    .filter((sample): sample is Sample => Boolean(sample));
+  return recent.map((id) => getSample(id)).filter((sample): sample is Sample => Boolean(sample));
 }
 
 export function getSample(id: string): Sample | undefined {
@@ -363,9 +362,10 @@ async function decodeFitsToDataUrl(url: string): Promise<string> {
   if (!res.ok) throw new Error('Could not fetch FITS file.');
   const buf = await res.arrayBuffer();
   const bytes = new Uint8Array(buf);
-  const text = (start: number, len: number) => new TextDecoder().decode(bytes.slice(start, start + len));
+  const text = (start: number, len: number) =>
+    new TextDecoder().decode(bytes.slice(start, start + len));
   let offset = 0;
-  let header: Record<string, string> = {};
+  const header: Record<string, string> = {};
   let foundEnd = false;
   while (offset < bytes.length) {
     const block = text(offset, 2880);
@@ -374,7 +374,10 @@ async function decodeFitsToDataUrl(url: string): Promise<string> {
       const key = card.slice(0, 8).trim();
       const val = card.slice(10, 30).trim().replace(/^'|'$/g, '').trim();
       if (key) header[key] = val;
-      if (key === 'END') { foundEnd = true; break; }
+      if (key === 'END') {
+        foundEnd = true;
+        break;
+      }
     }
     offset += 2880;
     if (foundEnd) break;
@@ -387,7 +390,7 @@ async function decodeFitsToDataUrl(url: string): Promise<string> {
   if (naxis < 2 || !w || !h) throw new Error('Unsupported FITS image (need 2D image).');
   const pixelCount = w * h;
   const dataStart = offset;
-  let values: number[] = [];
+  const values: number[] = [];
   const view = new DataView(buf);
   const read = (i: number) => {
     const p = dataStart + i;
@@ -400,11 +403,18 @@ async function decodeFitsToDataUrl(url: string): Promise<string> {
   };
   const bpp = Math.abs(bitpix) / 8;
   for (let i = 0; i < pixelCount; i++) values.push(read(i * bpp));
-  let min = Infinity, max = -Infinity;
-  for (const v of values) { if (Number.isFinite(v)) { if (v < min) min = v; if (v > max) max = v; } }
+  let min = Infinity,
+    max = -Infinity;
+  for (const v of values) {
+    if (Number.isFinite(v)) {
+      if (v < min) min = v;
+      if (v > max) max = v;
+    }
+  }
   const range = max - min || 1;
   const canvas = document.createElement('canvas');
-  canvas.width = w; canvas.height = h;
+  canvas.width = w;
+  canvas.height = h;
   const ctx = canvas.getContext('2d')!;
   const img = ctx.createImageData(w, h);
   for (let y = 0; y < h; y++) {
@@ -413,35 +423,43 @@ async function decodeFitsToDataUrl(url: string): Promise<string> {
       const v = values[srcIdx];
       const g = Math.max(0, Math.min(255, Math.round(((v - min) / range) * 255)));
       const di = (y * w + x) * 4;
-      img.data[di] = g; img.data[di + 1] = g; img.data[di + 2] = g; img.data[di + 3] = 255;
+      img.data[di] = g;
+      img.data[di + 1] = g;
+      img.data[di + 2] = g;
+      img.data[di + 3] = 255;
     }
   }
   ctx.putImageData(img, 0, 0);
   return canvas.toDataURL('image/png');
 }
 
-export function loadImageElement(url: string): Promise<HTMLImageElement> {
-  return new Promise(async (resolve, reject) => {
-    try {
-      const clean = url.split('?')[0].toLowerCase();
-      let src = url;
-      if (clean.endsWith('.fits') || clean.endsWith('.fit')) {
-        src = await decodeFitsToDataUrl(url);
-      }
+export async function loadImageElement(url: string): Promise<HTMLImageElement> {
+  try {
+    const clean = url.split('?')[0].toLowerCase();
+    const isFits = clean.endsWith('.fits') || clean.endsWith('.fit');
+    const isTiff =
+      clean.endsWith('.tif') ||
+      clean.endsWith('.tiff') ||
+      clean.endsWith('.geo.tif') ||
+      clean.endsWith('.geotiff');
+    const src = isFits ? await decodeFitsToDataUrl(url) : url;
+    return await new Promise<HTMLImageElement>((resolve, reject) => {
       const img = new Image();
       img.crossOrigin = 'anonymous';
       img.onload = () => resolve(img);
-      img.onerror = async () => {
-        // TIFF fallback: try fetch->blob->objectURL (browser may decode)
-        if (clean.endsWith('.tif') || clean.endsWith('.tiff') || clean.endsWith('.geo.tif') || clean.endsWith('.geotiff')) {
-          reject(new Error('TIFF could not be decoded by this browser. Convert to PNG/JPG or use a TIFF-supported browser.'));
-          return;
-        }
-        reject(new Error('That image could not be loaded.'));
+      img.onerror = () => {
+        // Browsers cannot decode TIFF natively; ask the user to convert instead.
+        reject(
+          new Error(
+            isTiff
+              ? 'TIFF could not be decoded by this browser. Convert to PNG/JPG or use a TIFF-supported browser.'
+              : 'That image could not be loaded.',
+          ),
+        );
       };
       img.src = src;
-    } catch (err) {
-      reject(err instanceof Error ? err : new Error('That image could not be loaded.'));
-    }
-  });
+    });
+  } catch (err) {
+    throw err instanceof Error ? err : new Error('That image could not be loaded.');
+  }
 }

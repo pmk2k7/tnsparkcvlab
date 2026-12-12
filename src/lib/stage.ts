@@ -184,5 +184,8 @@ class Stage {
 export const stage = new Stage();
 
 export function rgbToHex(r: number, g: number, b: number) {
-  return `#${[r, g, b].map((v) => v.toString(16).padStart(2, '0')).join('').toUpperCase()}`;
+  return `#${[r, g, b]
+    .map((v) => v.toString(16).padStart(2, '0'))
+    .join('')
+    .toUpperCase()}`;
 }

@@ -683,8 +683,7 @@ class DetectorState {
     this.loadedUrl = input.trim();
 
     const declared = String(meta.type ?? '').toLowerCase();
-    this.layout =
-      declared.includes('v5') || declared.includes('yolov5') ? 'yolov5' : 'yolov8';
+    this.layout = declared.includes('v5') || declared.includes('yolov5') ? 'yolov5' : 'yolov8';
     const declaredSize = Number(meta.inputSize) > 0 ? Number(meta.inputSize) : Number(meta.imgsz);
     this.inputSize = declaredSize > 0 ? declaredSize : 640;
     this.scoreThreshold =
@@ -741,14 +740,16 @@ class DetectorState {
   async detect(source: HTMLCanvasElement): Promise<Detection[]> {
     if (this.kind === 'coco' && this.coco) {
       const raw = await this.coco.detect(source, 20, this.scoreThreshold);
-      this.results = this.applyLabelFilter(raw.map((item) => ({
-        label: item.class,
-        confidence: item.score,
-        x: clamp(item.bbox[0], 0, source.width),
-        y: clamp(item.bbox[1], 0, source.height),
-        width: clamp(item.bbox[2], 0, source.width),
-        height: clamp(item.bbox[3], 0, source.height),
-      })));
+      this.results = this.applyLabelFilter(
+        raw.map((item) => ({
+          label: item.class,
+          confidence: item.score,
+          x: clamp(item.bbox[0], 0, source.width),
+          y: clamp(item.bbox[1], 0, source.height),
+          width: clamp(item.bbox[2], 0, source.width),
+          height: clamp(item.bbox[3], 0, source.height),
+        })),
+      );
       return this.getResults();
     }
 

@@ -206,10 +206,7 @@ export function getPoseCount(): number {
   return poseResults.length;
 }
 
-export function getPoseKeypoint(
-  landmark: string,
-  personIndex: number = 0,
-): PoseKeypoint | null {
+export function getPoseKeypoint(landmark: string, personIndex: number = 0): PoseKeypoint | null {
   const pose = poseResults[personIndex];
   if (!pose) return null;
   return pose.keypoints.find((kp) => kp.name === landmark) || null;
@@ -233,10 +230,7 @@ export function isPoseKeypointDetected(
  * sitting upright, and it does not depend on how far the person is from the
  * camera. Both visible sides of the body must agree.
  */
-export function isPoseLying(
-  personIndex: number = 0,
-  threshold: number = 0.4,
-): boolean {
+export function isPoseLying(personIndex: number = 0, threshold: number = 0.4): boolean {
   const pose = poseResults[personIndex];
   if (!pose) return false;
 
@@ -298,10 +292,7 @@ export function isHandDetected(): boolean {
   return handResults.length > 0;
 }
 
-export function getHandKeypoint(
-  finger: string,
-  handIndex: number = 0,
-): HandKeypoint | null {
+export function getHandKeypoint(finger: string, handIndex: number = 0): HandKeypoint | null {
   const hand = handResults[handIndex];
   if (!hand) return null;
   return hand.landmarks.find((lm) => lm.name === finger) || null;
@@ -351,7 +342,6 @@ export function getHandSign(handIndex: number = 0): string {
 
   return 'unknown';
 }
-
 
 // ---- Face (MediaPipe Face Landmarker via CDN) ----
 
@@ -407,11 +397,11 @@ async function loadFaceModel(): Promise<void> {
   }
   faceLoading = true;
   try {
-    // @ts-ignore - loaded from CDN at runtime
-    const vision = await import(/* @vite-ignore */ 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14');
-    const fileset = await vision.FilesetResolver.forVisionTasks(
-      'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm',
-    );
+    // Loaded from CDN at runtime — kept in a variable so tsc doesn't try to
+    // resolve the https specifier (it has no type declarations).
+    const visionCdn = 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14';
+    const vision = await import(/* @vite-ignore */ visionCdn);
+    const fileset = await vision.FilesetResolver.forVisionTasks(`${visionCdn}/wasm`);
     faceLandmarker = await vision.FaceLandmarker.createFromOptions(fileset, {
       baseOptions: {
         modelAssetPath:
@@ -431,7 +421,10 @@ async function loadFaceModel(): Promise<void> {
 }
 
 function faceBoxFromLandmarks(landmarks: any[], width: number, height: number): FaceBox {
-  let minX = 1, minY = 1, maxX = 0, maxY = 0;
+  let minX = 1,
+    minY = 1,
+    maxX = 0,
+    maxY = 0;
   for (const lm of landmarks) {
     const x = lm.x;
     const y = lm.y;
@@ -449,7 +442,9 @@ function faceBoxFromLandmarks(landmarks: any[], width: number, height: number): 
 
 function pickFacePoint(landmarks: any[], name: string, width: number, height: number): FacePoint {
   const idx = FACE_POINT_INDEX[name] ?? FACE_POINT_FALLBACK[name] ?? 1;
-  const lm = landmarks[idx] || landmarks[FACE_POINT_FALLBACK[name] ?? 1] || landmarks[1] || { x: 0, y: 0, z: 0 };
+  const lm = landmarks[idx] ||
+    landmarks[FACE_POINT_FALLBACK[name] ?? 1] ||
+    landmarks[1] || { x: 0, y: 0, z: 0 };
   return { name, x: lm.x * width, y: lm.y * height, z: lm.z ?? 0 };
 }
 
@@ -484,15 +479,22 @@ export async function analyzeFace(
 ): Promise<FaceResult[]> {
   if (!faceLandmarker) await loadFaceModel();
   if (!faceLandmarker) return [];
-  const width = (source as any).videoWidth || (source as any).naturalWidth || (source as any).width || 0;
-  const height = (source as any).videoHeight || (source as any).naturalHeight || (source as any).height || 0;
+  const width =
+    (source as any).videoWidth || (source as any).naturalWidth || (source as any).width || 0;
+  const height =
+    (source as any).videoHeight || (source as any).naturalHeight || (source as any).height || 0;
   if (!width || !height) return [];
   const result = faceLandmarker.detect(source);
   const faces = result.faceLandmarks || [];
   faceResults = faces.map((landmarks: any[]) => {
     const named = FACE_POINTS.map((name) => pickFacePoint(landmarks, name, width, height));
     // include all landmarks too for anatomy/generic access
-    const all = landmarks.map((lm: any, i: number) => ({ name: `p${i}`, x: lm.x * width, y: lm.y * height, z: lm.z ?? 0 }));
+    const all = landmarks.map((lm: any, i: number) => ({
+      name: `p${i}`,
+      x: lm.x * width,
+      y: lm.y * height,
+      z: lm.z ?? 0,
+    }));
     return {
       landmarks: [...named, ...all],
       box: faceBoxFromLandmarks(landmarks, width, height),
@@ -520,7 +522,9 @@ export function rememberFace(index = 0): boolean {
   const face = faceResults[index];
   if (!face) return false;
   // Recompute descriptor from raw landmark list if possible by using stored pN points
-  const raw = face.landmarks.filter((p) => p.name.startsWith('p')).map((p) => ({ x: p.x, y: p.y, z: p.z }));
+  const raw = face.landmarks
+    .filter((p) => p.name.startsWith('p'))
+    .map((p) => ({ x: p.x, y: p.y, z: p.z }));
   if (raw.length < 100) return false;
   // normalize to 0..1-ish using box
   const b = face.box;
@@ -541,7 +545,9 @@ export function hasRememberedFace(): boolean {
 export function getFaceMatchScore(index = 0): number {
   const face = faceResults[index];
   if (!face || !rememberedFace) return 0;
-  const raw = face.landmarks.filter((p) => p.name.startsWith('p')).map((p) => ({ x: p.x, y: p.y, z: p.z }));
+  const raw = face.landmarks
+    .filter((p) => p.name.startsWith('p'))
+    .map((p) => ({ x: p.x, y: p.y, z: p.z }));
   if (raw.length < 100) return 0;
   const b = face.box;
   const scale = Math.max(1, b.width);
@@ -603,10 +609,22 @@ export function drawPoseOverlay(
 
   // Draw skeleton connections
   const connections = [
-    [0, 1], [0, 2], [1, 3], [2, 4], // head
-    [5, 6], [5, 7], [7, 9], [6, 8], [8, 10], // arms
-    [5, 11], [6, 12], [11, 12], // torso
-    [11, 13], [13, 15], [12, 14], [14, 16], // legs
+    [0, 1],
+    [0, 2],
+    [1, 3],
+    [2, 4], // head
+    [5, 6],
+    [5, 7],
+    [7, 9],
+    [6, 8],
+    [8, 10], // arms
+    [5, 11],
+    [6, 12],
+    [11, 12], // torso
+    [11, 13],
+    [13, 15],
+    [12, 14],
+    [14, 16], // legs
   ];
 
   ctx.strokeStyle = '#00FF00';
@@ -644,12 +662,29 @@ export function drawHandOverlay(
   if (!ctx) return;
 
   const connections = [
-    [0, 1], [1, 2], [2, 3], [3, 4], // thumb
-    [0, 5], [5, 6], [6, 7], [7, 8], // index
-    [0, 9], [9, 10], [10, 11], [11, 12], // middle
-    [0, 13], [13, 14], [14, 15], [15, 16], // ring
-    [0, 17], [17, 18], [18, 19], [19, 20], // pinky
-    [5, 9], [9, 13], [13, 17], // palm
+    [0, 1],
+    [1, 2],
+    [2, 3],
+    [3, 4], // thumb
+    [0, 5],
+    [5, 6],
+    [6, 7],
+    [7, 8], // index
+    [0, 9],
+    [9, 10],
+    [10, 11],
+    [11, 12], // middle
+    [0, 13],
+    [13, 14],
+    [14, 15],
+    [15, 16], // ring
+    [0, 17],
+    [17, 18],
+    [18, 19],
+    [19, 20], // pinky
+    [5, 9],
+    [9, 13],
+    [13, 17], // palm
   ];
 
   ctx.strokeStyle = '#00FFFF';

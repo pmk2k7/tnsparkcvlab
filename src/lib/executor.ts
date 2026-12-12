@@ -1,12 +1,7 @@
 import * as Blockly from 'blockly';
 import { stage } from './stage';
 import { mapState, type MapBounds, type MapLayer } from './mapState';
-import {
-  destination,
-  fetchWeatherForecast,
-  getCloudWind,
-  getWeatherValue,
-} from './weather';
+import { destination, fetchWeatherForecast, getCloudWind, getWeatherValue } from './weather';
 import {
   bearingLabel,
   destinationPoint,
@@ -15,7 +10,13 @@ import {
   measureCloudMotion,
 } from './satellite';
 import { modelState } from './tm';
-import { detectorState, drawDetections, colourInBox, trafficSignalInBox, type ObjectKind } from './detector';
+import {
+  detectorState,
+  drawDetections,
+  colourInBox,
+  trafficSignalInBox,
+  type ObjectKind,
+} from './detector';
 import { trackerState, updateTrackedPoint, drawTrackMarkers } from './tracker';
 import { drawSpots, spotState, type RegionMode } from './spots';
 import {
@@ -45,7 +46,13 @@ import {
   type GrayscaleMethod,
   type ThresholdMethod,
 } from './imageops';
-import { getSample, getVideo, loadImageElement, pickRandomSample, addSnapshotSample } from './samples';
+import {
+  getSample,
+  getVideo,
+  loadImageElement,
+  pickRandomSample,
+  addSnapshotSample,
+} from './samples';
 import { playAlertSound } from './sound';
 import {
   analyzePose,
@@ -260,10 +267,7 @@ export class Runner {
       if (!b) return false;
       const centreLat = (b[0][0] + b[1][0]) / 2;
       const centreLon = (b[0][1] + b[1][1]) / 2;
-      return (
-        Math.abs(centreLat - mapState.lat) < 0.05 &&
-        Math.abs(centreLon - mapState.lon) < 0.05
-      );
+      return Math.abs(centreLat - mapState.lat) < 0.05 && Math.abs(centreLon - mapState.lon) < 0.05;
     };
     for (let i = 0; i < 25 && !settled(); i += 1) {
       await this.sleep(60);
@@ -357,10 +361,7 @@ export class Runner {
     this.hooks.log(`Cloud cover ${cover}% at hour ${Math.round(hour)}`, 'ok');
   }
 
-  private async startForecastCloudAnimation(
-    hourInput: number,
-    hoursInput: number,
-  ) {
+  private async startForecastCloudAnimation(hourInput: number, hoursInput: number) {
     mapState.activate();
     if (!mapState.forecast) {
       this.hooks.log('Fetch the 3-day weather first.', 'warn');
@@ -375,10 +376,7 @@ export class Runner {
     mapState.clearSatelliteAnimation();
     mapState.clearSatelliteClouds();
     mapState.setCloudAnimation({ startHour: hour, hours, frameMs: 420 });
-    this.hooks.log(
-      `Cloud animation: ${hours} hours from hour ${Math.round(hour)}`,
-      'ok',
-    );
+    this.hooks.log(`Cloud animation: ${hours} hours from hour ${Math.round(hour)}`, 'ok');
   }
 
   private async stopForecastCloudAnimation() {
@@ -403,11 +401,7 @@ export class Runner {
       this.hooks.log('Fetching live satellite clouds…', 'info');
       try {
         const bounds = await this.currentMapBounds();
-        const set = await fetchSatelliteClouds(
-          bounds,
-          { hours: 0, stepMinutes: 30 },
-          this.signal,
-        );
+        const set = await fetchSatelliteClouds(bounds, { hours: 0, stepMinutes: 30 }, this.signal);
         const latest = set.frames[set.frames.length - 1];
         mapState.clearSatelliteAnimation();
         mapState.setSatelliteClouds(set);
@@ -430,17 +424,10 @@ export class Runner {
 
     const hours = Math.max(1, Math.min(24, Math.round(hoursInput)));
     const step = Math.max(10, Math.min(120, Math.round(stepInput)));
-    this.hooks.log(
-      `Fetching ${hours} h of real satellite frames (every ${step} min)…`,
-      'info',
-    );
+    this.hooks.log(`Fetching ${hours} h of real satellite frames (every ${step} min)…`, 'info');
     try {
       const bounds = await this.currentMapBounds();
-      const set = await fetchSatelliteClouds(
-        bounds,
-        { hours, stepMinutes: step },
-        this.signal,
-      );
+      const set = await fetchSatelliteClouds(bounds, { hours, stepMinutes: step }, this.signal);
       mapState.clearSatelliteAnimation();
       mapState.setSatelliteClouds(set, 0);
       const first = set.frames[0];
@@ -474,11 +461,7 @@ export class Runner {
     this.hooks.log('Satellite clouds cleared', 'info');
   }
 
-  private async showCloudPath(
-    hourInput: number,
-    hoursInput: number,
-    stepInput: number,
-  ) {
+  private async showCloudPath(hourInput: number, hoursInput: number, stepInput: number) {
     mapState.activate();
     const hour = Math.max(0, Math.round(hourInput));
     const hours = Math.max(1, Math.min(6, Math.round(hoursInput)));
@@ -521,9 +504,7 @@ export class Runner {
         heightKm,
         points,
       });
-      const summary = points
-        .map((p) => `${p.timeLabel}→${p.distanceKm}km`)
-        .join(', ');
+      const summary = points.map((p) => `${p.timeLabel}→${p.distanceKm}km`).join(', ');
       this.hooks.log(
         `Cloud path · observed ${bearingLabel(motion.bearing)} ${Math.round(motion.bearing)}° · ${motion.speedKmh.toFixed(1)} km/h · ${summary}`,
         'ok',
@@ -607,10 +588,7 @@ export class Runner {
       if (error instanceof StopSignal) {
         this.hooks.log(error.message || 'Stopped', 'warn');
       } else {
-        this.hooks.log(
-          error instanceof Error ? error.message : String(error),
-          'error',
-        );
+        this.hooks.log(error instanceof Error ? error.message : String(error), 'error');
       }
     } finally {
       this.setHighlight(null);
@@ -871,7 +849,7 @@ export class Runner {
         if (group === 'face') {
           const point = getFacePoint(name, 0);
           if (prop === 'detected') return Boolean(point);
-          return Math.round(prop === 'y' ? point?.y ?? 0 : point?.x ?? 0);
+          return Math.round(prop === 'y' ? (point?.y ?? 0) : (point?.x ?? 0));
         }
         if (prop === 'detected') return isPoseKeypointDetected(name);
         const kp = getPoseKeypoint(name);
@@ -943,8 +921,12 @@ export class Runner {
       case 'model_label':
         return modelState.getLabel();
       case 'model_label_is': {
-        const want = String(block.getFieldValue('LABEL') ?? '').trim().toLowerCase();
-        const got = String(modelState.getLabel() ?? '').trim().toLowerCase();
+        const want = String(block.getFieldValue('LABEL') ?? '')
+          .trim()
+          .toLowerCase();
+        const got = String(modelState.getLabel() ?? '')
+          .trim()
+          .toLowerCase();
         return want.length > 0 && got === want;
       }
       case 'model_confidence':
@@ -1088,7 +1070,7 @@ export class Runner {
         break;
       }
       case 'control_wait_until_value': {
-        while (!Boolean(await this.evaluate(block.getInputTargetBlock('COND')))) {
+        while (!(await this.evaluate(block.getInputTargetBlock('COND')))) {
           this.checkAborted();
           await this.sleep(50);
         }
@@ -1105,7 +1087,7 @@ export class Runner {
       case 'control_repeat_until_value': {
         for (let i = 0; i < FOREVER_CAP; i++) {
           this.checkAborted();
-          if (Boolean(await this.evaluate(block.getInputTargetBlock('COND')))) break;
+          if (await this.evaluate(block.getInputTargetBlock('COND'))) break;
           await this.executeChain(block.getInputTargetBlock('DO'));
           await this.sleep(0);
         }
@@ -1177,11 +1159,17 @@ export class Runner {
         mapState.deactivate();
         const id = String(block.getFieldValue('SRC'));
         if (id === '__browse__') {
-          this.hooks.log('Choose Browse… in the load image block, pick a picture, then run.', 'warn');
+          this.hooks.log(
+            'Choose Browse… in the load image block, pick a picture, then run.',
+            'warn',
+          );
           break;
         }
         if (id === '__none__') {
-          this.hooks.log('Choose a picture in the load image block (Choose image… / Browse…).', 'warn');
+          this.hooks.log(
+            'Choose a picture in the load image block (Choose image… / Browse…).',
+            'warn',
+          );
           break;
         }
         const sample = getSample(id);
@@ -1211,7 +1199,10 @@ export class Runner {
           this.hooks.log('Captured a snapshot from the camera', 'ok');
           // Store snapshot as a loadable sample
           const snapshotUrl = stage.frameCanvas.toDataURL('image/png');
-          const snap = addSnapshotSample(snapshotUrl, `Snapshot ${new Date().toLocaleTimeString()}`);
+          const snap = addSnapshotSample(
+            snapshotUrl,
+            `Snapshot ${new Date().toLocaleTimeString()}`,
+          );
           this.hooks.log(`Snapshot added to image list: ${snap.name}`, 'ok');
           // Auto-save snapshot to disk
           this.downloadStageImage('camera-snapshot');
@@ -1235,7 +1226,12 @@ export class Runner {
         // Collect downstream blocks that follow
         const processBlocks = this.collectDownstreamBlocks(block);
         this.ownDownstream(block);
-        await this.playVideo(clip.url, clip.name, this.numberField(block, 'FPS', 24), processBlocks);
+        await this.playVideo(
+          clip.url,
+          clip.name,
+          this.numberField(block, 'FPS', 24),
+          processBlocks,
+        );
         break;
       }
       case 'media_video_camera': {
@@ -1305,11 +1301,14 @@ export class Runner {
       case 'image_false_color': {
         const frame = this.requireFrame();
         if (!frame) break;
-        const r = String(block.getFieldValue('R') ?? 'r') as 'r'|'g'|'b';
-        const g = String(block.getFieldValue('G') ?? 'g') as 'r'|'g'|'b';
-        const b = String(block.getFieldValue('B') ?? 'b') as 'r'|'g'|'b';
+        const r = String(block.getFieldValue('R') ?? 'r') as 'r' | 'g' | 'b';
+        const g = String(block.getFieldValue('G') ?? 'g') as 'r' | 'g' | 'b';
+        const b = String(block.getFieldValue('B') ?? 'b') as 'r' | 'g' | 'b';
         stage.pushFrame(falseColor(frame, r, g, b));
-        this.hooks.log(`False color R<-${r.toUpperCase()} G<-${g.toUpperCase()} B<-${b.toUpperCase()}`, 'info');
+        this.hooks.log(
+          `False color R<-${r.toUpperCase()} G<-${g.toUpperCase()} B<-${b.toUpperCase()}`,
+          'info',
+        );
         break;
       }
       case 'image_compare': {
@@ -1318,32 +1317,85 @@ export class Runner {
         const split = Math.max(0, Math.min(100, this.numberField(block, 'SPLIT', 50))) / 100;
         const out = new ImageData(new Uint8ClampedArray(frame.data), frame.width, frame.height);
         const src = stage.sourceCanvas;
-        const tmp = document.createElement('canvas'); tmp.width=out.width; tmp.height=out.height;
-        const tctx = tmp.getContext('2d')!; tctx.drawImage(src,0,0,out.width,out.height);
-        const orig = tctx.getImageData(0,0,out.width,out.height).data;
-        const d = out.data; const cut = Math.round(out.width*split);
-        for(let y=0;y<out.height;y++){ for(let x=0;x<cut;x++){ const i=(y*out.width+x)*4; d[i]=orig[i]; d[i+1]=orig[i+1]; d[i+2]=orig[i+2]; d[i+3]=orig[i+3]; } }
+        const tmp = document.createElement('canvas');
+        tmp.width = out.width;
+        tmp.height = out.height;
+        const tctx = tmp.getContext('2d')!;
+        tctx.drawImage(src, 0, 0, out.width, out.height);
+        const orig = tctx.getImageData(0, 0, out.width, out.height).data;
+        const d = out.data;
+        const cut = Math.round(out.width * split);
+        for (let y = 0; y < out.height; y++) {
+          for (let x = 0; x < cut; x++) {
+            const i = (y * out.width + x) * 4;
+            d[i] = orig[i];
+            d[i + 1] = orig[i + 1];
+            d[i + 2] = orig[i + 2];
+            d[i + 3] = orig[i + 3];
+          }
+        }
         stage.pushFrame(out);
-        this.hooks.log(`Compare split ${Math.round(split*100)}%`, 'info');
+        this.hooks.log(`Compare split ${Math.round(split * 100)}%`, 'info');
         break;
       }
       case 'image_profile': {
         const frame = this.requireFrame();
         if (!frame) break;
-        const x1=this.numberField(block,'X1',0), y1=this.numberField(block,'Y1',0), x2=this.numberField(block,'X2',100), y2=this.numberField(block,'Y2',100);
+        const x1 = this.numberField(block, 'X1', 0),
+          y1 = this.numberField(block, 'Y1', 0),
+          x2 = this.numberField(block, 'X2', 100),
+          y2 = this.numberField(block, 'Y2', 100);
         const out = new ImageData(new Uint8ClampedArray(frame.data), frame.width, frame.height);
-        const ctx = ((): CanvasRenderingContext2D | null => { const c=document.createElement('canvas'); c.width=out.width; c.height=out.height; const cx=c.getContext('2d'); if(!cx) return null; cx.putImageData(out,0,0); return cx; })();
-        if (ctx){
-          ctx.strokeStyle='#ffeb3b'; ctx.lineWidth=2; ctx.beginPath(); ctx.moveTo(x1,y1); ctx.lineTo(x2,y2); ctx.stroke();
-          // profile plot
-          const n=Math.max(2,Math.ceil(Math.hypot(x2-x1,y2-y1))); const vals:number[]=[];
-          for(let i=0;i<n;i++){ const t=i/(n-1); const x=Math.round(x1+(x2-x1)*t); const y=Math.round(y1+(y2-y1)*t); const idx=(Math.max(0,Math.min(out.height-1,y))*out.width+Math.max(0,Math.min(out.width-1,x)))*4; vals.push(Math.round(0.299*out.data[idx]+0.587*out.data[idx+1]+0.114*out.data[idx+2])); }
-          const pw=Math.min(260,out.width-20), ph=100, ox=10, oy=out.height-10;
-          ctx.fillStyle='rgba(0,0,0,0.55)'; ctx.fillRect(ox-4,oy-ph-10,pw+8,ph+14);
-          ctx.strokeStyle='#00e676'; ctx.lineWidth=1.5; ctx.beginPath();
-          vals.forEach((v,i)=>{ const px=ox+(i/(vals.length-1))*pw; const py=oy-(v/255)*ph; if(i===0) ctx.moveTo(px,py); else ctx.lineTo(px,py); });
+        const ctx = ((): CanvasRenderingContext2D | null => {
+          const c = document.createElement('canvas');
+          c.width = out.width;
+          c.height = out.height;
+          const cx = c.getContext('2d');
+          if (!cx) return null;
+          cx.putImageData(out, 0, 0);
+          return cx;
+        })();
+        if (ctx) {
+          ctx.strokeStyle = '#ffeb3b';
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.moveTo(x1, y1);
+          ctx.lineTo(x2, y2);
           ctx.stroke();
-          stage.pushFrame(ctx.getImageData(0,0,out.width,out.height));
+          // profile plot
+          const n = Math.max(2, Math.ceil(Math.hypot(x2 - x1, y2 - y1)));
+          const vals: number[] = [];
+          for (let i = 0; i < n; i++) {
+            const t = i / (n - 1);
+            const x = Math.round(x1 + (x2 - x1) * t);
+            const y = Math.round(y1 + (y2 - y1) * t);
+            const idx =
+              (Math.max(0, Math.min(out.height - 1, y)) * out.width +
+                Math.max(0, Math.min(out.width - 1, x))) *
+              4;
+            vals.push(
+              Math.round(
+                0.299 * out.data[idx] + 0.587 * out.data[idx + 1] + 0.114 * out.data[idx + 2],
+              ),
+            );
+          }
+          const pw = Math.min(260, out.width - 20),
+            ph = 100,
+            ox = 10,
+            oy = out.height - 10;
+          ctx.fillStyle = 'rgba(0,0,0,0.55)';
+          ctx.fillRect(ox - 4, oy - ph - 10, pw + 8, ph + 14);
+          ctx.strokeStyle = '#00e676';
+          ctx.lineWidth = 1.5;
+          ctx.beginPath();
+          vals.forEach((v, i) => {
+            const px = ox + (i / (vals.length - 1)) * pw;
+            const py = oy - (v / 255) * ph;
+            if (i === 0) ctx.moveTo(px, py);
+            else ctx.lineTo(px, py);
+          });
+          ctx.stroke();
+          stage.pushFrame(ctx.getImageData(0, 0, out.width, out.height));
         }
         this.hooks.log(`Profile line (${x1},${y1})-(${x2},${y2})`, 'info');
         break;
@@ -1352,8 +1404,13 @@ export class Runner {
         const frame = this.requireFrame();
         if (!frame) break;
         const mode = String(block.getFieldValue('MODE') ?? 'equalize');
-        if (mode === 'show') { stage.pushFrame(drawHistogram(frame)); this.hooks.log('Histogram view', 'info'); }
-        else { stage.pushFrame(histogramEqualize(frame)); this.hooks.log('Histogram equalization', 'info'); }
+        if (mode === 'show') {
+          stage.pushFrame(drawHistogram(frame));
+          this.hooks.log('Histogram view', 'info');
+        } else {
+          stage.pushFrame(histogramEqualize(frame));
+          this.hooks.log('Histogram equalization', 'info');
+        }
         break;
       }
       case 'image_hist_equalize': {
@@ -1376,10 +1433,7 @@ export class Runner {
         const level = this.numberField(block, 'LEVEL', 128);
         const method = String(block.getFieldValue('METHOD')) as ThresholdMethod;
         stage.pushFrame(thresholdImage(frame, level, method));
-        this.hooks.log(
-          method === 'otsu' ? 'Threshold (otsu)' : `Threshold at ${level}`,
-          'info',
-        );
+        this.hooks.log(method === 'otsu' ? 'Threshold (otsu)' : `Threshold at ${level}`, 'info');
         break;
       }
       case 'image_edge': {
@@ -1427,7 +1481,8 @@ export class Runner {
       case 'seg_color_mask': {
         const frame = this.requireFrame();
         if (!frame) break;
-        const color = String(block.getFieldValue('COLOR') ?? 'green') as 'green' | 'red' | 'blue' | 'yellow';
+        const color = String(block.getFieldValue('COLOR') ?? 'green') as
+          'green' | 'red' | 'blue' | 'yellow';
         const tol = this.numberField(block, 'TOL', 35);
         stage.pushFrame(colorRangeMask(frame, color, tol));
         this.hooks.log(`Color mask (${color}, tol ${tol})`, 'info');
@@ -1593,63 +1648,136 @@ export class Runner {
       }
       case 'display_measure': {
         const mode = String(block.getFieldValue('MODE') ?? 'distance');
-        const x1=this.numberField(block,'X1',0), y1=this.numberField(block,'Y1',0), x2=this.numberField(block,'X2',0), y2=this.numberField(block,'Y2',0), x3=this.numberField(block,'X3',0), y3=this.numberField(block,'Y3',0);
-        const scale=this.numberField(block,'SCALE',1) || 1;
-        let msg='';
-        if (mode==='distance') { const d=Math.hypot(x2-x1,y2-y1); msg=`Distance: ${d.toFixed(2)} px | ${(d/scale).toFixed(4)} km`; }
-        else if (mode==='angle') { const v1={x:x1-x2,y:y1-y2}; const v2={x:x3-x2,y:y3-y2}; const ang=Math.acos(Math.max(-1,Math.min(1,(v1.x*v2.x+v1.y*v2.y)/(Math.hypot(v1.x,v1.y)*Math.hypot(v2.x,v2.y)||1))))*180/Math.PI; msg=`Angle: ${ang.toFixed(2)} deg`; }
-        else { const r=Math.hypot(x2-x1,y2-y1); msg=`Radius: ${r.toFixed(2)} px | ${(r/scale).toFixed(4)} km | Area: ${(Math.PI*r*r).toFixed(2)} px^2 | ${(Math.PI*r*r/(scale*scale)).toFixed(6)} km^2`; }
+        const x1 = this.numberField(block, 'X1', 0),
+          y1 = this.numberField(block, 'Y1', 0),
+          x2 = this.numberField(block, 'X2', 0),
+          y2 = this.numberField(block, 'Y2', 0),
+          x3 = this.numberField(block, 'X3', 0),
+          y3 = this.numberField(block, 'Y3', 0);
+        const scale = this.numberField(block, 'SCALE', 1) || 1;
+        let msg = '';
+        if (mode === 'distance') {
+          const d = Math.hypot(x2 - x1, y2 - y1);
+          msg = `Distance: ${d.toFixed(2)} px | ${(d / scale).toFixed(4)} km`;
+        } else if (mode === 'angle') {
+          const v1 = { x: x1 - x2, y: y1 - y2 };
+          const v2 = { x: x3 - x2, y: y3 - y2 };
+          const ang =
+            (Math.acos(
+              Math.max(
+                -1,
+                Math.min(
+                  1,
+                  (v1.x * v2.x + v1.y * v2.y) /
+                    (Math.hypot(v1.x, v1.y) * Math.hypot(v2.x, v2.y) || 1),
+                ),
+              ),
+            ) *
+              180) /
+            Math.PI;
+          msg = `Angle: ${ang.toFixed(2)} deg`;
+        } else {
+          const r = Math.hypot(x2 - x1, y2 - y1);
+          msg = `Radius: ${r.toFixed(2)} px | ${(r / scale).toFixed(4)} km | Area: ${(Math.PI * r * r).toFixed(2)} px^2 | ${((Math.PI * r * r) / (scale * scale)).toFixed(6)} km^2`;
+        }
         stage.setDisplay(msg);
         this.hooks.log(msg, 'ok');
         break;
       }
-            case 'display_measure_objects': {
+      case 'display_measure_objects': {
         const a = String(block.getFieldValue('A') ?? 'any');
         const b = String(block.getFieldValue('B') ?? 'any');
-        const scale = this.numberField(block,'SCALE',1) || 1;
+        const scale = this.numberField(block, 'SCALE', 1) || 1;
         const resolve = (key: string) => {
           if (key === '__picked1__' || key === '__picked2__') {
             const pt = trackerState.get(key === '__picked1__' ? 1 : 2);
-            return pt ? { x: pt.x, y: pt.y, label: pt.label || (key==='__picked1__'?'point 1':'point 2') } : null;
+            return pt
+              ? {
+                  x: pt.x,
+                  y: pt.y,
+                  label: pt.label || (key === '__picked1__' ? 'point 1' : 'point 2'),
+                }
+              : null;
           }
           const results = detectorState.getResults();
-          const r = key==='any' ? results[0] : results.find(r=>r.label===key);
+          const r = key === 'any' ? results[0] : results.find((r) => r.label === key);
           if (!r) return null;
-          return { x: r.x + r.width/2, y: r.y + r.height/2, label: r.label };
+          return { x: r.x + r.width / 2, y: r.y + r.height / 2, label: r.label };
         };
         let ra = resolve(a);
         let rb = resolve(b);
-        if (a==='any' && b==='any') {
+        if (a === 'any' && b === 'any') {
           const res = detectorState.getResults();
           if (res[0] && res[1]) {
-            ra = {x:res[0].x+res[0].width/2,y:res[0].y+res[0].height/2,label:res[0].label};
-            rb = {x:res[1].x+res[1].width/2,y:res[1].y+res[1].height/2,label:res[1].label};
+            ra = {
+              x: res[0].x + res[0].width / 2,
+              y: res[0].y + res[0].height / 2,
+              label: res[0].label,
+            };
+            rb = {
+              x: res[1].x + res[1].width / 2,
+              y: res[1].y + res[1].height / 2,
+              label: res[1].label,
+            };
           }
-        } else if (b==='any') {
-          const res = detectorState.getResults().filter(r=> !(a!=='any' && r.label===a));
-          if (res[0]) rb = {x:res[0].x+res[0].width/2,y:res[0].y+res[0].height/2,label:res[0].label};
+        } else if (b === 'any') {
+          const res = detectorState.getResults().filter((r) => !(a !== 'any' && r.label === a));
+          if (res[0])
+            rb = {
+              x: res[0].x + res[0].width / 2,
+              y: res[0].y + res[0].height / 2,
+              label: res[0].label,
+            };
         }
-        if (!ra || !rb) { const msg='Need 2 points/objects (pick points or detect objects)'; stage.setDisplay(msg); this.hooks.log(msg,'warn'); break; }
-        const d=Math.hypot(rb.x-ra.x, rb.y-ra.y);
+        if (!ra || !rb) {
+          const msg = 'Need 2 points/objects (pick points or detect objects)';
+          stage.setDisplay(msg);
+          this.hooks.log(msg, 'warn');
+          break;
+        }
+        const d = Math.hypot(rb.x - ra.x, rb.y - ra.y);
         // draw markers/line for visual feedback
         const frame = stage.frame;
         if (frame) {
-          const c=document.createElement('canvas'); c.width=frame.width; c.height=frame.height; const ctx=c.getContext('2d')!;
-          ctx.putImageData(frame,0,0);
-          ctx.strokeStyle='#ffeb3b'; ctx.lineWidth=2; ctx.beginPath(); ctx.moveTo(ra.x,ra.y); ctx.lineTo(rb.x,rb.y); ctx.stroke();
-          const dot=(p:any,col:string)=>{ ctx.fillStyle=col; ctx.strokeStyle=col; ctx.beginPath(); ctx.arc(p.x,p.y,6,0,Math.PI*2); ctx.fill(); };
-          dot(ra,'#00e5ff'); dot(rb,'#ff9800');
-          ctx.fillStyle='rgba(0,0,0,0.65)'; const mx=(ra.x+rb.x)/2, my=(ra.y+rb.y)/2; ctx.fillRect(mx+6,my-18,160,20);
-          ctx.fillStyle='#fff'; ctx.font='12px sans-serif'; ctx.fillText(`${d.toFixed(1)} px`, mx+10, my-4);
-          stage.pushFrame(ctx.getImageData(0,0,frame.width,frame.height));
+          const c = document.createElement('canvas');
+          c.width = frame.width;
+          c.height = frame.height;
+          const ctx = c.getContext('2d')!;
+          ctx.putImageData(frame, 0, 0);
+          ctx.strokeStyle = '#ffeb3b';
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.moveTo(ra.x, ra.y);
+          ctx.lineTo(rb.x, rb.y);
+          ctx.stroke();
+          const dot = (p: any, col: string) => {
+            ctx.fillStyle = col;
+            ctx.strokeStyle = col;
+            ctx.beginPath();
+            ctx.arc(p.x, p.y, 6, 0, Math.PI * 2);
+            ctx.fill();
+          };
+          dot(ra, '#00e5ff');
+          dot(rb, '#ff9800');
+          ctx.fillStyle = 'rgba(0,0,0,0.65)';
+          const mx = (ra.x + rb.x) / 2,
+            my = (ra.y + rb.y) / 2;
+          ctx.fillRect(mx + 6, my - 18, 160, 20);
+          ctx.fillStyle = '#fff';
+          ctx.font = '12px sans-serif';
+          ctx.fillText(`${d.toFixed(1)} px`, mx + 10, my - 4);
+          stage.pushFrame(ctx.getImageData(0, 0, frame.width, frame.height));
         }
-        const msg=`${ra.label} <-> ${rb.label}: ${d.toFixed(2)} px | ${(d/scale).toFixed(4)} km`;
+        const msg = `${ra.label} <-> ${rb.label}: ${d.toFixed(2)} px | ${(d / scale).toFixed(4)} km`;
         stage.setDisplay(msg);
         // avoid spamming run log every frame; show on preview. Log occasionally.
-        if ((this as any)._lastTrackLog !== msg) { (this as any)._lastTrackLog = msg; this.hooks.log(msg,'ok'); }
+        if ((this as any)._lastTrackLog !== msg) {
+          (this as any)._lastTrackLog = msg;
+          this.hooks.log(msg, 'ok');
+        }
         break;
       }
-case 'display_draw_box':
+      case 'display_draw_box':
       case 'display_draw_line':
       case 'display_draw_circle': {
         await this.drawShape(block);
@@ -1691,13 +1819,16 @@ case 'display_draw_box':
         this.hooks.log(`Map zoom ${mapState.zoom}`, 'info');
         break;
       }
-            case 'sat_coords': {
-        const n=this.numberField(block,'N',0), s=this.numberField(block,'S',0), w=this.numberField(block,'W',0), e=this.numberField(block,'E',0);
-        (stage as any).coordBounds = {north:n,south:s,west:w,east:e};
+      case 'sat_coords': {
+        const n = this.numberField(block, 'N', 0),
+          s = this.numberField(block, 'S', 0),
+          w = this.numberField(block, 'W', 0),
+          e = this.numberField(block, 'E', 0);
+        (stage as any).coordBounds = { north: n, south: s, west: w, east: e };
         this.hooks.log(`Coords set N${n} S${s} W${w} E${e}`, 'info');
         break;
       }
-case 'sat_map_view': {
+      case 'sat_map_view': {
         mapState.activate();
         mapState.setZoom(this.numberField(block, 'ZOOM', 12));
         const layer = String(block.getFieldValue('LAYER') ?? 'street') as MapLayer;
@@ -1784,11 +1915,7 @@ case 'sat_map_view': {
         mapState.setWeatherStatus('loading');
         this.hooks.log('Fetching 72-hour weather from Open-Meteo…', 'info');
         try {
-          const forecast = await fetchWeatherForecast(
-            mapState.lat,
-            mapState.lon,
-            this.signal,
-          );
+          const forecast = await fetchWeatherForecast(mapState.lat, mapState.lon, this.signal);
           mapState.setForecast(forecast);
           const hours = forecast.hourly.time.length;
           this.hooks.log(
@@ -1800,9 +1927,7 @@ case 'sat_map_view': {
           if (error instanceof Error && error.name === 'AbortError') {
             throw new StopSignal();
           }
-          const message = `Weather: ${
-            error instanceof Error ? error.message : String(error)
-          }`;
+          const message = `Weather: ${error instanceof Error ? error.message : String(error)}`;
           mapState.setWeatherStatus('error', message);
           this.hooks.log(message, 'error');
         }
@@ -1819,10 +1944,7 @@ case 'sat_map_view': {
         }
         const hour = await this.numberInput(block, 'HOUR', 0);
         if (action === 'animate') {
-          await this.startForecastCloudAnimation(
-            hour,
-            await this.numberInput(block, 'HOURS', 24),
-          );
+          await this.startForecastCloudAnimation(hour, await this.numberInput(block, 'HOURS', 24));
         } else {
           await this.showForecastCloudCover(hour);
         }
@@ -1920,7 +2042,10 @@ case 'sat_map_view': {
         }
         try {
           const labels = await modelState.load(url);
-          this.hooks.log(`Model loaded · ${labels.length} class${labels.length === 1 ? '' : 'es'}`, 'ok');
+          this.hooks.log(
+            `Model loaded · ${labels.length} class${labels.length === 1 ? '' : 'es'}`,
+            'ok',
+          );
         } catch (error) {
           const reason = error instanceof Error ? error.message : String(error);
           this.hooks.log(`Model load failed: ${reason}`, 'error');
@@ -1960,7 +2085,10 @@ case 'sat_map_view': {
       case 'model_smooth': {
         const frames = this.numberField(block, 'FRAMES', 5);
         modelState.setSmooth(frames);
-        this.hooks.log(`Model smoothing ${Math.max(1, Math.min(20, Math.round(frames)))} frames`, 'info');
+        this.hooks.log(
+          `Model smoothing ${Math.max(1, Math.min(20, Math.round(frames)))} frames`,
+          'info',
+        );
         break;
       }
 
@@ -2118,7 +2246,11 @@ case 'sat_map_view': {
           stage.redraw();
           if (on) {
             const raw = modelState.isLoaded ? modelState.getLabel() : '';
-            drawSpots(stage.frameCanvas, spotState.getSpots(), raw && raw !== '—' ? raw : 'disease');
+            drawSpots(
+              stage.frameCanvas,
+              spotState.getSpots(),
+              raw && raw !== '—' ? raw : 'disease',
+            );
           }
           stage.refresh();
         }
@@ -2131,7 +2263,11 @@ case 'sat_map_view': {
     }
   }
 
-  private startCameraStream(video: HTMLVideoElement, label: string, processBlocks: Blockly.Block[] = []) {
+  private startCameraStream(
+    video: HTMLVideoElement,
+    label: string,
+    processBlocks: Blockly.Block[] = [],
+  ) {
     const interval = 1000 / 15;
     this.cameraInterval = window.setInterval(async () => {
       if (this.signal.aborted) {
@@ -2256,7 +2392,8 @@ case 'sat_map_view': {
     if (refresh) stage.refresh();
   }
 
-  private downloadStageImage(name: string) {    if (!stage.frameCanvas) return;
+  private downloadStageImage(name: string) {
+    if (!stage.frameCanvas) return;
     const canvas = stage.frameCanvas;
     const link = document.createElement('a');
     const timestamp = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19);
@@ -2317,9 +2454,9 @@ case 'sat_map_view': {
         case 'image_false_color': {
           const frame = stage.frame;
           if (!frame) break;
-          const r = String(block.getFieldValue('R') ?? 'r') as 'r'|'g'|'b';
-          const g = String(block.getFieldValue('G') ?? 'g') as 'r'|'g'|'b';
-          const b = String(block.getFieldValue('B') ?? 'b') as 'r'|'g'|'b';
+          const r = String(block.getFieldValue('R') ?? 'r') as 'r' | 'g' | 'b';
+          const g = String(block.getFieldValue('G') ?? 'g') as 'r' | 'g' | 'b';
+          const b = String(block.getFieldValue('B') ?? 'b') as 'r' | 'g' | 'b';
           stage.pushFrame(falseColor(frame, r, g, b));
           break;
         }
@@ -2329,27 +2466,79 @@ case 'sat_map_view': {
           const split = Math.max(0, Math.min(100, this.numberField(block, 'SPLIT', 50))) / 100;
           const out = new ImageData(new Uint8ClampedArray(frame.data), frame.width, frame.height);
           const src = stage.sourceCanvas;
-          const tmp = document.createElement('canvas'); tmp.width=out.width; tmp.height=out.height;
-          const tctx = tmp.getContext('2d')!; tctx.drawImage(src,0,0,out.width,out.height);
-          const orig = tctx.getImageData(0,0,out.width,out.height).data;
-          const d = out.data; const cut = Math.round(out.width*split);
-          for(let y=0;y<out.height;y++){ for(let x=0;x<cut;x++){ const i=(y*out.width+x)*4; d[i]=orig[i]; d[i+1]=orig[i+1]; d[i+2]=orig[i+2]; d[i+3]=orig[i+3]; } }
+          const tmp = document.createElement('canvas');
+          tmp.width = out.width;
+          tmp.height = out.height;
+          const tctx = tmp.getContext('2d')!;
+          tctx.drawImage(src, 0, 0, out.width, out.height);
+          const orig = tctx.getImageData(0, 0, out.width, out.height).data;
+          const d = out.data;
+          const cut = Math.round(out.width * split);
+          for (let y = 0; y < out.height; y++) {
+            for (let x = 0; x < cut; x++) {
+              const i = (y * out.width + x) * 4;
+              d[i] = orig[i];
+              d[i + 1] = orig[i + 1];
+              d[i + 2] = orig[i + 2];
+              d[i + 3] = orig[i + 3];
+            }
+          }
           stage.pushFrame(out);
           break;
         }
         case 'image_profile': {
           const frame = stage.frame;
           if (!frame) break;
-          const x1=this.numberField(block,'X1',0), y1=this.numberField(block,'Y1',0), x2=this.numberField(block,'X2',100), y2=this.numberField(block,'Y2',100);
+          const x1 = this.numberField(block, 'X1', 0),
+            y1 = this.numberField(block, 'Y1', 0),
+            x2 = this.numberField(block, 'X2', 100),
+            y2 = this.numberField(block, 'Y2', 100);
           const out = new ImageData(new Uint8ClampedArray(frame.data), frame.width, frame.height);
-          const c=document.createElement('canvas'); c.width=out.width; c.height=out.height; const ctx=c.getContext('2d');
-          if(ctx){ ctx.putImageData(out,0,0); ctx.strokeStyle='#ffeb3b'; ctx.lineWidth=2; ctx.beginPath(); ctx.moveTo(x1,y1); ctx.lineTo(x2,y2); ctx.stroke();
-            const n=Math.max(2,Math.ceil(Math.hypot(x2-x1,y2-y1))); const vals:number[]=[];
-            for(let i=0;i<n;i++){ const t2=i/(n-1); const x=Math.round(x1+(x2-x1)*t2); const y=Math.round(y1+(y2-y1)*t2); const idx=(Math.max(0,Math.min(out.height-1,y))*out.width+Math.max(0,Math.min(out.width-1,x)))*4; vals.push(Math.round(0.299*out.data[idx]+0.587*out.data[idx+1]+0.114*out.data[idx+2])); }
-            const pw=Math.min(260,out.width-20), ph=100, ox=10, oy=out.height-10;
-            ctx.fillStyle='rgba(0,0,0,0.55)'; ctx.fillRect(ox-4,oy-ph-10,pw+8,ph+14);
-            ctx.strokeStyle='#00e676'; ctx.lineWidth=1.5; ctx.beginPath(); vals.forEach((v,i)=>{ const px=ox+(i/(vals.length-1))*pw; const py=oy-(v/255)*ph; if(i===0) ctx.moveTo(px,py); else ctx.lineTo(px,py); }); ctx.stroke();
-            stage.pushFrame(ctx.getImageData(0,0,out.width,out.height));
+          const c = document.createElement('canvas');
+          c.width = out.width;
+          c.height = out.height;
+          const ctx = c.getContext('2d');
+          if (ctx) {
+            ctx.putImageData(out, 0, 0);
+            ctx.strokeStyle = '#ffeb3b';
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            ctx.moveTo(x1, y1);
+            ctx.lineTo(x2, y2);
+            ctx.stroke();
+            const n = Math.max(2, Math.ceil(Math.hypot(x2 - x1, y2 - y1)));
+            const vals: number[] = [];
+            for (let i = 0; i < n; i++) {
+              const t2 = i / (n - 1);
+              const x = Math.round(x1 + (x2 - x1) * t2);
+              const y = Math.round(y1 + (y2 - y1) * t2);
+              const idx =
+                (Math.max(0, Math.min(out.height - 1, y)) * out.width +
+                  Math.max(0, Math.min(out.width - 1, x))) *
+                4;
+              vals.push(
+                Math.round(
+                  0.299 * out.data[idx] + 0.587 * out.data[idx + 1] + 0.114 * out.data[idx + 2],
+                ),
+              );
+            }
+            const pw = Math.min(260, out.width - 20),
+              ph = 100,
+              ox = 10,
+              oy = out.height - 10;
+            ctx.fillStyle = 'rgba(0,0,0,0.55)';
+            ctx.fillRect(ox - 4, oy - ph - 10, pw + 8, ph + 14);
+            ctx.strokeStyle = '#00e676';
+            ctx.lineWidth = 1.5;
+            ctx.beginPath();
+            vals.forEach((v, i) => {
+              const px = ox + (i / (vals.length - 1)) * pw;
+              const py = oy - (v / 255) * ph;
+              if (i === 0) ctx.moveTo(px, py);
+              else ctx.lineTo(px, py);
+            });
+            ctx.stroke();
+            stage.pushFrame(ctx.getImageData(0, 0, out.width, out.height));
           }
           break;
         }
@@ -2420,7 +2609,8 @@ case 'sat_map_view': {
         case 'seg_color_mask': {
           const frame = stage.frame;
           if (!frame) break;
-          const color = String(block.getFieldValue('COLOR') ?? 'green') as 'green' | 'red' | 'blue' | 'yellow';
+          const color = String(block.getFieldValue('COLOR') ?? 'green') as
+            'green' | 'red' | 'blue' | 'yellow';
           const tol = this.numberField(block, 'TOL', 35);
           stage.pushFrame(colorRangeMask(frame, color, tol));
           break;
@@ -2509,10 +2699,7 @@ case 'sat_map_view': {
    * when this is true, so a fall check inside an `if` still gets fresh
    * landmarks.
    */
-  private chainUsesModel(
-    blocks: Blockly.Block[],
-    group: 'pose' | 'hand' | 'face',
-  ): boolean {
+  private chainUsesModel(blocks: Blockly.Block[], group: 'pose' | 'hand' | 'face'): boolean {
     const seen = new Set<string>();
     const uses = (block: Blockly.Block): boolean => {
       const prop = String(block.getFieldValue('PROP') ?? '');
@@ -2665,9 +2852,7 @@ case 'sat_map_view': {
       const now = performance.now();
       if (now - this.lastSpotAt >= 400) {
         this.lastSpotAt = now;
-        spotState.setDrawBoxes(
-          String(spotFindBlocks[0].getFieldValue('STATE') ?? 'on') === 'on',
-        );
+        spotState.setDrawBoxes(String(spotFindBlocks[0].getFieldValue('STATE') ?? 'on') === 'on');
         spotState.find(
           stage.frame,
           this.numberField(spotFindBlocks[0], 'MIN', 0.3),
@@ -2678,9 +2863,7 @@ case 'sat_map_view': {
 
     if (objectDetectBlocks.length && detectorState.isLoaded && stage.hasImage) {
       detectorState.setLabelFilter(String(objectDetectBlocks[0].getFieldValue('LABEL') ?? 'any'));
-      detectorState.setScoreThreshold(
-        this.numberField(objectDetectBlocks[0], 'VALUE', 0.35),
-      );
+      detectorState.setScoreThreshold(this.numberField(objectDetectBlocks[0], 'VALUE', 0.35));
       detectorState.setDrawBoxes(
         String(objectDetectBlocks[0].getFieldValue('STATE') ?? 'on') === 'on',
       );
@@ -2742,10 +2925,7 @@ case 'sat_map_view': {
     const wantsPose = this.chainUsesModel(blocks, 'pose');
     const wantHand = this.chainUsesModel(blocks, 'hand');
     const wantFace = this.chainUsesModel(blocks, 'face');
-    if (
-      (analyzeBlocks.length || wantsPose || wantHand || wantFace) &&
-      stage.hasImage
-    ) {
+    if ((analyzeBlocks.length || wantsPose || wantHand || wantFace) && stage.hasImage) {
       const now = performance.now();
       if (now - this.lastVisionAt >= 400) {
         this.lastVisionAt = now;
@@ -2770,10 +2950,12 @@ case 'sat_map_view': {
     // Suppress auto-analysis inside evaluate() — we already analysed above.
     // Update click-picked trackers for video/live frames.
     if ((trackerState.p1 || trackerState.p2) && stage.hasImage && stage.frame) {
-      const dets = detectorState.getResults().map(r=>({label:r.label,x:r.x,y:r.y,width:r.width,height:r.height}));
+      const dets = detectorState
+        .getResults()
+        .map((r) => ({ label: r.label, x: r.x, y: r.y, width: r.width, height: r.height }));
       if (trackerState.p1) updateTrackedPoint(1, stage.frame, dets);
       if (trackerState.p2) updateTrackedPoint(2, stage.frame, dets);
-      const hasMeasureObj = actionBlocks.some(b=>b.type==='display_measure_objects');
+      const hasMeasureObj = actionBlocks.some((b) => b.type === 'display_measure_objects');
       if (!hasMeasureObj) {
         stage.pushFrame(drawTrackMarkers(stage.frame));
         stage.refresh();
@@ -2845,7 +3027,10 @@ case 'sat_map_view': {
     } catch (error) {
       const reason = error instanceof Error ? error.name : String(error);
       if (reason === 'NotAllowedError') {
-        this.hooks.log('Camera permission denied — allow camera access in browser settings', 'error');
+        this.hooks.log(
+          'Camera permission denied — allow camera access in browser settings',
+          'error',
+        );
       } else if (reason === 'NotFoundError') {
         this.hooks.log('No camera device found on this device', 'warn');
       } else if (reason === 'NotReadableError') {
@@ -2859,7 +3044,12 @@ case 'sat_map_view': {
     }
   }
 
-  private async playVideo(url: string, name: string, fps: number, processBlocks: Blockly.Block[] = []) {
+  private async playVideo(
+    url: string,
+    name: string,
+    fps: number,
+    processBlocks: Blockly.Block[] = [],
+  ) {
     const video = document.createElement('video');
     video.src = url;
     video.muted = true;

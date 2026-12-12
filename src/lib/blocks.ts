@@ -182,7 +182,7 @@ function modelMenuFor(kind: ModelKind) {
   return function (this: Blockly.FieldDropdown): [string, string][] {
     // While a project loads, the saved URL is not the field value yet.
     const current =
-      this instanceof ModelUrlDropdown ? this.pendingUrl ?? this.getValue() : this.getValue();
+      this instanceof ModelUrlDropdown ? (this.pendingUrl ?? this.getValue()) : this.getValue();
     const options = modelOptionsFor(kind, current || null);
     if (current && current !== '__none__' && current !== '__browse__') {
       if (!options.some(([, value]) => value === current)) {
@@ -376,7 +376,9 @@ function openImageGallery(field: Blockly.FieldDropdown) {
   foot.append(browseBtn, cancel);
   card.append(head, body, foot);
   backdrop.appendChild(card);
-  backdrop.addEventListener('click', (event) => { if (event.target === backdrop) close(); });
+  backdrop.addEventListener('click', (event) => {
+    if (event.target === backdrop) close();
+  });
   document.addEventListener('keydown', onKey);
   document.body.appendChild(backdrop);
 
@@ -407,7 +409,9 @@ function openImageGallery(field: Blockly.FieldDropdown) {
         const label = document.createElement('span');
         label.textContent = sample.name;
         button.append(img, label);
-        button.addEventListener('click', () => { void pick(sample); });
+        button.addEventListener('click', () => {
+          void pick(sample);
+        });
         grid.appendChild(button);
       }
       body.append(heading, grid);
@@ -440,9 +444,11 @@ function openModelGallery(kind: ModelKind, apply: (url: string) => void) {
   const head = document.createElement('div');
   head.className = 'cvlab-gallery-head';
   const title = document.createElement('h3');
-  title.textContent = kind === 'classifier' ? 'Choose a classifier model' : 'Choose a detector model';
+  title.textContent =
+    kind === 'classifier' ? 'Choose a classifier model' : 'Choose a detector model';
   const hint = document.createElement('p');
-  hint.textContent = 'Packaged models in public/models. You can also paste a Teachable Machine link or upload downloaded model files.';
+  hint.textContent =
+    'Packaged models in public/models. You can also paste a Teachable Machine link or upload downloaded model files.';
   head.append(title, hint);
 
   const body = document.createElement('div');
@@ -498,10 +504,12 @@ function openModelGallery(kind: ModelKind, apply: (url: string) => void) {
     const items = gallery.filter((model) => model.kind === kind);
     const heading = document.createElement('div');
     heading.className = 'cvlab-gallery-group';
-    heading.textContent = (kind === 'classifier' ? 'Classifiers' : 'Detectors') + ' � ' + items.length;
+    heading.textContent =
+      (kind === 'classifier' ? 'Classifiers' : 'Detectors') + ' � ' + items.length;
     if (!items.length) {
       const empty = document.createElement('p');
-      empty.textContent = 'No local models in public/models yet. Paste a URL, save a TM link, or upload model files.';
+      empty.textContent =
+        'No local models in public/models yet. Paste a URL, save a TM link, or upload model files.';
       body.append(heading, empty);
       return;
     }
@@ -529,7 +537,8 @@ function openModelGallery(kind: ModelKind, apply: (url: string) => void) {
       button.append(name, classes);
       if (model.labels.length) {
         const preview = document.createElement('small');
-        preview.textContent = model.labels.slice(0, 3).join(' � ') + (model.labels.length > 3 ? ' ...' : '');
+        preview.textContent =
+          model.labels.slice(0, 3).join(' � ') + (model.labels.length > 3 ? ' ...' : '');
         button.appendChild(preview);
       }
       button.appendChild(badge);
@@ -556,7 +565,10 @@ function openModelGallery(kind: ModelKind, apply: (url: string) => void) {
           setStatus('Deleted ' + model.name + '.');
           await refresh();
         } catch (err) {
-          setStatus((err instanceof Error ? err.message : 'Delete failed') + ' (run with npm run dev).', true);
+          setStatus(
+            (err instanceof Error ? err.message : 'Delete failed') + ' (run with npm run dev).',
+            true,
+          );
         }
       });
       row.append(button, del);
@@ -579,7 +591,8 @@ function openModelGallery(kind: ModelKind, apply: (url: string) => void) {
     let binary = '';
     const bytes = new Uint8Array(buf);
     const chunk = 0x8000;
-    for (let i = 0; i < bytes.length; i += chunk) binary += String.fromCharCode(...bytes.subarray(i, i + chunk));
+    for (let i = 0; i < bytes.length; i += chunk)
+      binary += String.fromCharCode(...bytes.subarray(i, i + chunk));
     return btoa(binary);
   };
 
@@ -593,27 +606,53 @@ function openModelGallery(kind: ModelKind, apply: (url: string) => void) {
     try {
       const m = await fetch(base + 'metadata.json');
       if (m.ok) metadata = await m.json();
-    } catch { /* metadata optional */ }
+    } catch {
+      /* metadata optional */
+    }
     const names = new Set<string>(['model.json', 'metadata.json']);
-    const manifest = Array.isArray(modelJson && modelJson.weightsManifest) ? modelJson.weightsManifest : [];
+    const manifest = Array.isArray(modelJson && modelJson.weightsManifest)
+      ? modelJson.weightsManifest
+      : [];
     for (const group of manifest as any[]) {
-      for (const p of ((group && group.paths) || [])) names.add(String(p));
+      for (const p of (group && group.paths) || []) names.add(String(p));
     }
     if (![...names].some((n) => n.endsWith('.bin'))) names.add('weights.bin');
     const files: Array<{ name: string; data: string }> = [];
-    files.push({ name: 'model.json', data: btoa(unescape(encodeURIComponent(JSON.stringify(modelJson)))) });
+    files.push({
+      name: 'model.json',
+      data: btoa(unescape(encodeURIComponent(JSON.stringify(modelJson)))),
+    });
     if (Object.keys(metadata).length) {
-      files.push({ name: 'metadata.json', data: btoa(unescape(encodeURIComponent(JSON.stringify(metadata)))) });
+      files.push({
+        name: 'metadata.json',
+        data: btoa(unescape(encodeURIComponent(JSON.stringify(metadata)))),
+      });
     }
     for (const name of names) {
       if (name === 'model.json' || name === 'metadata.json') continue;
-      try { files.push({ name, data: await fetchAsBase64(base + name) }); } catch { /* skip */ }
+      try {
+        files.push({ name, data: await fetchAsBase64(base + name) });
+      } catch {
+        /* skip */
+      }
     }
-    if (!files.some((f) => f.name.endsWith('.bin'))) throw new Error('Could not download model weights (.bin). Check the link.');
-    const suggested = ((metadata && metadata.modelName) || base.split('/').filter(Boolean).slice(-2, -1)[0] || 'teachable-model')
-      .toString().trim().replace(/[^a-zA-Z0-9._-]+/g, '-').replace(/^-+|-+$/g, '') || 'teachable-model';
+    if (!files.some((f) => f.name.endsWith('.bin')))
+      throw new Error('Could not download model weights (.bin). Check the link.');
+    const suggested =
+      (
+        (metadata && metadata.modelName) ||
+        base.split('/').filter(Boolean).slice(-2, -1)[0] ||
+        'teachable-model'
+      )
+        .toString()
+        .trim()
+        .replace(/[^a-zA-Z0-9._-]+/g, '-')
+        .replace(/^-+|-+$/g, '') || 'teachable-model';
     const folder = (prompt('Folder name to save inside public/models:', suggested) || '').trim();
-    if (!folder) { setStatus('Save cancelled.'); return; }
+    if (!folder) {
+      setStatus('Save cancelled.');
+      return;
+    }
     setStatus('Saving ' + folder + ' to public/models...');
     const res = await fetch('/__cvlab/models/import', {
       method: 'POST',
@@ -629,9 +668,14 @@ function openModelGallery(kind: ModelKind, apply: (url: string) => void) {
   const importFromFiles = async (fileList: FileList | null) => {
     const filesArr = Array.from(fileList || []);
     if (!filesArr.length) return;
-    const suggested = (filesArr[0].webkitRelativePath && filesArr[0].webkitRelativePath.split('/')[0]) || 'my-model';
+    const suggested =
+      (filesArr[0].webkitRelativePath && filesArr[0].webkitRelativePath.split('/')[0]) ||
+      'my-model';
     const folder = (prompt('Folder name to save inside public/models:', suggested) || '').trim();
-    if (!folder) { setStatus('Save cancelled.'); return; }
+    if (!folder) {
+      setStatus('Save cancelled.');
+      return;
+    }
     setStatus('Uploading ' + filesArr.length + ' file(s)...');
     const files: Array<{ name: string; data: string }> = [];
     for (const file of filesArr) {
@@ -639,7 +683,8 @@ function openModelGallery(kind: ModelKind, apply: (url: string) => void) {
       let binary = '';
       const bytes = new Uint8Array(buf);
       const chunk = 0x8000;
-      for (let i = 0; i < bytes.length; i += chunk) binary += String.fromCharCode(...bytes.subarray(i, i + chunk));
+      for (let i = 0; i < bytes.length; i += chunk)
+        binary += String.fromCharCode(...bytes.subarray(i, i + chunk));
       files.push({ name: file.name, data: btoa(binary) });
     }
     const res = await fetch('/__cvlab/models/import', {
@@ -655,7 +700,10 @@ function openModelGallery(kind: ModelKind, apply: (url: string) => void) {
 
   const submit = () => {
     const url = input.value.trim();
-    if (!url) { input.focus(); return; }
+    if (!url) {
+      input.focus();
+      return;
+    }
     pick(url);
   };
   useUrl.addEventListener('click', submit);
@@ -666,22 +714,40 @@ function openModelGallery(kind: ModelKind, apply: (url: string) => void) {
   });
   saveLocal.addEventListener('click', () => {
     const url = input.value.trim();
-    if (!url) { setStatus('Paste a Teachable Machine model link first.', true); input.focus(); return; }
-    void importFromUrl(url).catch((err) => setStatus((err instanceof Error ? err.message : 'Save failed') + ' (run with npm run dev).', true));
+    if (!url) {
+      setStatus('Paste a Teachable Machine model link first.', true);
+      input.focus();
+      return;
+    }
+    void importFromUrl(url).catch((err) =>
+      setStatus(
+        (err instanceof Error ? err.message : 'Save failed') + ' (run with npm run dev).',
+        true,
+      ),
+    );
   });
   uploadFiles.addEventListener('click', () => {
     const picker = document.createElement('input');
     picker.type = 'file';
     picker.multiple = true;
     picker.accept = '.json,.bin';
-    picker.onchange = () => { void importFromFiles(picker.files).catch((err) => setStatus((err instanceof Error ? err.message : 'Upload failed') + ' (run with npm run dev).', true)); };
+    picker.onchange = () => {
+      void importFromFiles(picker.files).catch((err) =>
+        setStatus(
+          (err instanceof Error ? err.message : 'Upload failed') + ' (run with npm run dev).',
+          true,
+        ),
+      );
+    };
     picker.click();
   });
 
   foot.append(input, useUrl, saveLocal, uploadFiles, cancel);
   card.append(head, body, status, foot);
   backdrop.appendChild(card);
-  backdrop.addEventListener('click', (event) => { if (event.target === backdrop) close(); });
+  backdrop.addEventListener('click', (event) => {
+    if (event.target === backdrop) close();
+  });
   document.addEventListener('keydown', onKey);
   document.body.appendChild(backdrop);
 
@@ -703,10 +769,7 @@ function attachModelPicker(field: Blockly.FieldDropdown) {
 }
 
 /** `object load` Browse: only detectors; fills the URL and switches KIND. */
-function attachDetectorPicker(
-  browse: Blockly.FieldDropdown,
-  urlField: Blockly.FieldTextInput,
-) {
+function attachDetectorPicker(browse: Blockly.FieldDropdown, urlField: Blockly.FieldTextInput) {
   browse.setValidator((newValue) => {
     if (newValue === '__none__') return newValue;
 
@@ -737,8 +800,13 @@ function openVideoGallery(field: Blockly.FieldDropdown) {
   backdrop.className = 'cvlab-gallery';
   const card = document.createElement('div');
   card.className = 'cvlab-gallery-card';
-  const close = () => { backdrop.remove(); document.removeEventListener('keydown', onKey); };
-  const onKey = (event: KeyboardEvent) => { if (event.key === 'Escape') close(); };
+  const close = () => {
+    backdrop.remove();
+    document.removeEventListener('keydown', onKey);
+  };
+  const onKey = (event: KeyboardEvent) => {
+    if (event.key === 'Escape') close();
+  };
   const pick = (sample: { id: string; name: string; url: string }) => {
     field.setOptions(videoOptions());
     field.setValue(sample.id);
@@ -746,32 +814,68 @@ function openVideoGallery(field: Blockly.FieldDropdown) {
   };
   const head = document.createElement('div');
   head.className = 'cvlab-gallery-head';
-  const title = document.createElement('h3'); title.textContent = 'Choose a video';
-  const hint = document.createElement('p'); hint.textContent = 'Packaged videos or a video from this computer.';
+  const title = document.createElement('h3');
+  title.textContent = 'Choose a video';
+  const hint = document.createElement('p');
+  hint.textContent = 'Packaged videos or a video from this computer.';
   head.append(title, hint);
-  const body = document.createElement('div'); body.className = 'cvlab-gallery-body';
-  const loading = document.createElement('div'); loading.className = 'cvlab-gallery-group'; loading.textContent = 'Loading videos...'; body.appendChild(loading);
-  const foot = document.createElement('div'); foot.className = 'cvlab-gallery-foot';
-  const browseBtn = document.createElement('button'); browseBtn.type='button'; browseBtn.className='cvlab-gallery-btn primary'; browseBtn.textContent='Browse from computer';
-  const cancel = document.createElement('button'); cancel.type='button'; cancel.className='cvlab-gallery-btn ghost'; cancel.textContent='Cancel'; cancel.addEventListener('click', close);
+  const body = document.createElement('div');
+  body.className = 'cvlab-gallery-body';
+  const loading = document.createElement('div');
+  loading.className = 'cvlab-gallery-group';
+  loading.textContent = 'Loading videos...';
+  body.appendChild(loading);
+  const foot = document.createElement('div');
+  foot.className = 'cvlab-gallery-foot';
+  const browseBtn = document.createElement('button');
+  browseBtn.type = 'button';
+  browseBtn.className = 'cvlab-gallery-btn primary';
+  browseBtn.textContent = 'Browse from computer';
+  const cancel = document.createElement('button');
+  cancel.type = 'button';
+  cancel.className = 'cvlab-gallery-btn ghost';
+  cancel.textContent = 'Cancel';
+  cancel.addEventListener('click', close);
   browseBtn.addEventListener('click', () => {
-    const input = document.createElement('input'); input.type='file'; input.accept='video/*';
-    input.onchange = () => { const file = input.files?.[0]; if (!file) return; const clip = addVideoUpload(file); field.setOptions(videoOptions()); field.setValue(clip.id); close(); };
+    const input = document.createElement('input');
+    input.type = 'file';
+    input.accept = 'video/*';
+    input.onchange = () => {
+      const file = input.files?.[0];
+      if (!file) return;
+      const clip = addVideoUpload(file);
+      field.setOptions(videoOptions());
+      field.setValue(clip.id);
+      close();
+    };
     input.click();
   });
-  foot.append(browseBtn,cancel); card.append(head,body,foot); backdrop.appendChild(card);
-  backdrop.addEventListener('click', (e)=>{ if(e.target===backdrop) close(); });
-  document.addEventListener('keydown', onKey); document.body.appendChild(backdrop);
+  foot.append(browseBtn, cancel);
+  card.append(head, body, foot);
+  backdrop.appendChild(card);
+  backdrop.addEventListener('click', (e) => {
+    if (e.target === backdrop) close();
+  });
+  document.addEventListener('keydown', onKey);
+  document.body.appendChild(backdrop);
   void loadGallerySamples().then((gallery) => {
     loading.remove();
     if (!backdrop.isConnected) return;
     const videos = gallery.filter((s) => isVideoUrl(s.url));
-    const heading = document.createElement('div'); heading.className='cvlab-gallery-group'; heading.textContent = 'Videos � ' + videos.length;
-    const grid = document.createElement('div'); grid.className='cvlab-gallery-grid';
+    const heading = document.createElement('div');
+    heading.className = 'cvlab-gallery-group';
+    heading.textContent = 'Videos � ' + videos.length;
+    const grid = document.createElement('div');
+    grid.className = 'cvlab-gallery-grid';
     for (const sample of videos) {
-      const button = document.createElement('button'); button.type='button'; button.className='cvlab-gallery-item';
-      const label = document.createElement('span'); label.textContent = sample.name; button.appendChild(label);
-      button.addEventListener('click', () => pick(sample)); grid.appendChild(button);
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'cvlab-gallery-item';
+      const label = document.createElement('span');
+      label.textContent = sample.name;
+      button.appendChild(label);
+      button.addEventListener('click', () => pick(sample));
+      grid.appendChild(button);
     }
     body.append(heading, grid);
   });
@@ -828,9 +932,7 @@ const staticBlocks: object[] = [
   {
     type: 'control_wait',
     message0: 'wait %1 seconds',
-    args0: [
-      { type: 'field_number', name: 'SECONDS', value: 1, min: 0.1, max: 60, precision: 0.1 },
-    ],
+    args0: [{ type: 'field_number', name: 'SECONDS', value: 1, min: 0.1, max: 60, precision: 0.1 }],
     previousStatement: null,
     nextStatement: null,
     style: 'control_style',
@@ -983,9 +1085,33 @@ const staticBlocks: object[] = [
     type: 'image_false_color',
     message0: 'false color  R<- %1  G<- %2  B<- %3',
     args0: [
-      { type: 'field_dropdown', name: 'R', options: [['R','r'],['G','g'],['B','b']] },
-      { type: 'field_dropdown', name: 'G', options: [['R','r'],['G','g'],['B','b']] },
-      { type: 'field_dropdown', name: 'B', options: [['R','r'],['G','g'],['B','b']] },
+      {
+        type: 'field_dropdown',
+        name: 'R',
+        options: [
+          ['R', 'r'],
+          ['G', 'g'],
+          ['B', 'b'],
+        ],
+      },
+      {
+        type: 'field_dropdown',
+        name: 'G',
+        options: [
+          ['R', 'r'],
+          ['G', 'g'],
+          ['B', 'b'],
+        ],
+      },
+      {
+        type: 'field_dropdown',
+        name: 'B',
+        options: [
+          ['R', 'r'],
+          ['G', 'g'],
+          ['B', 'b'],
+        ],
+      },
     ],
     previousStatement: null,
     nextStatement: null,
@@ -995,9 +1121,7 @@ const staticBlocks: object[] = [
   {
     type: 'image_compare',
     message0: 'compare before/after split %1 %',
-    args0: [
-      { type: 'field_number', name: 'SPLIT', value: 50, min: 0, max: 100, precision: 1 },
-    ],
+    args0: [{ type: 'field_number', name: 'SPLIT', value: 50, min: 0, max: 100, precision: 1 }],
     previousStatement: null,
     nextStatement: null,
     style: 'image_style',
@@ -1040,7 +1164,14 @@ const staticBlocks: object[] = [
     type: 'image_histogram',
     message0: 'histogram %1',
     args0: [
-      { type: 'field_dropdown', name: 'MODE', options: [['equalize', 'equalize'], ['show', 'show']] },
+      {
+        type: 'field_dropdown',
+        name: 'MODE',
+        options: [
+          ['equalize', 'equalize'],
+          ['show', 'show'],
+        ],
+      },
     ],
     previousStatement: null,
     nextStatement: null,
@@ -1083,7 +1214,8 @@ const staticBlocks: object[] = [
     previousStatement: null,
     nextStatement: null,
     style: 'image_style',
-    tooltip: 'Highlight edges. Sobel/Prewitt/Laplacian use gradient kernels; Canny uses threshold1/threshold2 for edge linking.',
+    tooltip:
+      'Highlight edges. Sobel/Prewitt/Laplacian use gradient kernels; Canny uses threshold1/threshold2 for edge linking.',
   },
   {
     type: 'image_invert',
@@ -1130,8 +1262,23 @@ const staticBlocks: object[] = [
     type: 'seg_blur',
     message0: 'blur %1 size %2',
     args0: [
-      { type: 'field_dropdown', name: 'TYPE', options: [['gaussian', 'gaussian'], ['box', 'box']] },
-      { type: 'field_dropdown', name: 'SIZE', options: [['3', '3'], ['5', '5'], ['7', '7']] },
+      {
+        type: 'field_dropdown',
+        name: 'TYPE',
+        options: [
+          ['gaussian', 'gaussian'],
+          ['box', 'box'],
+        ],
+      },
+      {
+        type: 'field_dropdown',
+        name: 'SIZE',
+        options: [
+          ['3', '3'],
+          ['5', '5'],
+          ['7', '7'],
+        ],
+      },
     ],
     previousStatement: null,
     nextStatement: null,
@@ -1143,7 +1290,14 @@ const staticBlocks: object[] = [
     message0: 'erode  iters %1  size %2',
     args0: [
       { type: 'field_number', name: 'ITERS', value: 1, min: 1, max: 5, precision: 1 },
-      { type: 'field_dropdown', name: 'SIZE', options: [['3', '3'], ['5', '5']] },
+      {
+        type: 'field_dropdown',
+        name: 'SIZE',
+        options: [
+          ['3', '3'],
+          ['5', '5'],
+        ],
+      },
     ],
     previousStatement: null,
     nextStatement: null,
@@ -1155,7 +1309,14 @@ const staticBlocks: object[] = [
     message0: 'dilate  iters %1  size %2',
     args0: [
       { type: 'field_number', name: 'ITERS', value: 1, min: 1, max: 5, precision: 1 },
-      { type: 'field_dropdown', name: 'SIZE', options: [['3', '3'], ['5', '5']] },
+      {
+        type: 'field_dropdown',
+        name: 'SIZE',
+        options: [
+          ['3', '3'],
+          ['5', '5'],
+        ],
+      },
     ],
     previousStatement: null,
     nextStatement: null,
@@ -1177,7 +1338,14 @@ const staticBlocks: object[] = [
     type: 'seg_alpha',
     message0: 'alpha %1  value %2',
     args0: [
-      { type: 'field_dropdown', name: 'MODE', options: [['set', 'set'], ['clear', 'clear']] },
+      {
+        type: 'field_dropdown',
+        name: 'MODE',
+        options: [
+          ['set', 'set'],
+          ['clear', 'clear'],
+        ],
+      },
       { type: 'field_number', name: 'VAL', value: 128, min: 0, max: 255, precision: 1 },
     ],
     previousStatement: null,
@@ -1189,7 +1357,16 @@ const staticBlocks: object[] = [
     type: 'seg_color_mask',
     message0: 'color mask %1  tolerance %2',
     args0: [
-      { type: 'field_dropdown', name: 'COLOR', options: [['green', 'green'], ['red', 'red'], ['blue', 'blue'], ['yellow', 'yellow']] },
+      {
+        type: 'field_dropdown',
+        name: 'COLOR',
+        options: [
+          ['green', 'green'],
+          ['red', 'red'],
+          ['blue', 'blue'],
+          ['yellow', 'yellow'],
+        ],
+      },
       { type: 'field_number', name: 'TOL', value: 35, min: 1, max: 120, precision: 1 },
     ],
     previousStatement: null,
@@ -1201,9 +1378,23 @@ const staticBlocks: object[] = [
     type: 'seg_morphology',
     message0: 'morphology %1  iters %2  size %3',
     args0: [
-      { type: 'field_dropdown', name: 'OP', options: [['open (remove noise)', 'open'], ['close (fill gaps)', 'close']] },
+      {
+        type: 'field_dropdown',
+        name: 'OP',
+        options: [
+          ['open (remove noise)', 'open'],
+          ['close (fill gaps)', 'close'],
+        ],
+      },
       { type: 'field_number', name: 'ITERS', value: 1, min: 1, max: 5, precision: 1 },
-      { type: 'field_dropdown', name: 'SIZE', options: [['3', '3'], ['5', '5']] },
+      {
+        type: 'field_dropdown',
+        name: 'SIZE',
+        options: [
+          ['3', '3'],
+          ['5', '5'],
+        ],
+      },
     ],
     previousStatement: null,
     nextStatement: null,
@@ -1213,9 +1404,7 @@ const staticBlocks: object[] = [
   {
     type: 'seg_remove_small',
     message0: 'remove small regions  min area % %1',
-    args0: [
-      { type: 'field_number', name: 'MIN', value: 0.2, min: 0, max: 20, precision: 0.05 },
-    ],
+    args0: [{ type: 'field_number', name: 'MIN', value: 0.2, min: 0, max: 20, precision: 0.05 }],
     previousStatement: null,
     nextStatement: null,
     style: 'segmentation_style',
@@ -1325,9 +1514,7 @@ Blockly.common.defineBlocks({
       this.appendDummyInput()
         .appendField('hand x of')
         .appendField(
-          new Blockly.FieldDropdown(
-            HAND_FINGERS.map((name) => [HAND_FINGER_LABELS[name], name]),
-          ),
+          new Blockly.FieldDropdown(HAND_FINGERS.map((name) => [HAND_FINGER_LABELS[name], name])),
           'FINGER',
         );
       this.setOutput(true, 'Number');
@@ -1340,9 +1527,7 @@ Blockly.common.defineBlocks({
       this.appendDummyInput()
         .appendField('hand y of')
         .appendField(
-          new Blockly.FieldDropdown(
-            HAND_FINGERS.map((name) => [HAND_FINGER_LABELS[name], name]),
-          ),
+          new Blockly.FieldDropdown(HAND_FINGERS.map((name) => [HAND_FINGER_LABELS[name], name])),
           'FINGER',
         );
       this.setOutput(true, 'Number');
@@ -1373,7 +1558,9 @@ Blockly.common.defineBlocks({
       this.setPreviousStatement(true, null);
       this.setNextStatement(true, null);
       this.setStyle('humanbody_style');
-      this.setTooltip('Detect faces and face points (eyes, nose, mouth) from the current image/camera frame.');
+      this.setTooltip(
+        'Detect faces and face points (eyes, nose, mouth) from the current image/camera frame.',
+      );
     },
   },
   hb_face_count: {
@@ -1420,7 +1607,12 @@ Blockly.common.defineBlocks({
     init(this: Blockly.Block) {
       this.appendDummyInput()
         .appendField('face point x of')
-        .appendField(new Blockly.FieldDropdown(FACE_POINTS.map((name) => [FACE_POINT_LABELS[name] || name, name])), 'POINT');
+        .appendField(
+          new Blockly.FieldDropdown(
+            FACE_POINTS.map((name) => [FACE_POINT_LABELS[name] || name, name]),
+          ),
+          'POINT',
+        );
       this.setOutput(true, 'Number');
       this.setStyle('humanbody_style');
       this.setTooltip('X position of a face point (eye, nose, mouth, etc.).');
@@ -1430,7 +1622,12 @@ Blockly.common.defineBlocks({
     init(this: Blockly.Block) {
       this.appendDummyInput()
         .appendField('face point y of')
-        .appendField(new Blockly.FieldDropdown(FACE_POINTS.map((name) => [FACE_POINT_LABELS[name] || name, name])), 'POINT');
+        .appendField(
+          new Blockly.FieldDropdown(
+            FACE_POINTS.map((name) => [FACE_POINT_LABELS[name] || name, name]),
+          ),
+          'POINT',
+        );
       this.setOutput(true, 'Number');
       this.setStyle('humanbody_style');
       this.setTooltip('Y position of a face point (eye, nose, mouth, etc.).');
@@ -1487,9 +1684,7 @@ Blockly.common.defineBlocks({
       this.setPreviousStatement(true, null);
       this.setNextStatement(true, null);
       this.setStyle('humanbody_style');
-      this.setTooltip(
-        'Detect a pose, a hand or faces in the current picture or camera frame.',
-      );
+      this.setTooltip('Detect a pose, a hand or faces in the current picture or camera frame.');
     },
   },
   hb_value: {
@@ -1541,7 +1736,6 @@ Blockly.common.defineBlocks({
       );
     },
   },
-
 
   /* Value-input control blocks — let reporter / boolean blocks plug in */
   control_if_value: {
@@ -1649,18 +1843,17 @@ Blockly.common.defineBlocks({
   logic_compare: {
     init(this: Blockly.Block) {
       this.appendValueInput('A');
-      this.appendValueInput('B')
-        .appendField(
-          new Blockly.FieldDropdown([
-            ['=', 'EQ'],
-            ['≠', 'NEQ'],
-            ['>', 'GT'],
-            ['>=', 'GTE'],
-            ['<', 'LT'],
-            ['<=', 'LTE'],
-          ]),
-          'OP',
-        );
+      this.appendValueInput('B').appendField(
+        new Blockly.FieldDropdown([
+          ['=', 'EQ'],
+          ['≠', 'NEQ'],
+          ['>', 'GT'],
+          ['>=', 'GTE'],
+          ['<', 'LT'],
+          ['<=', 'LTE'],
+        ]),
+        'OP',
+      );
       this.setInputsInline(true);
       this.setOutput(true, 'Boolean');
       this.setStyle('control_style');
@@ -1688,28 +1881,49 @@ Blockly.common.defineBlocks({
     init(this: Blockly.Block) {
       this.appendDummyInput()
         .appendField('measure')
-        .appendField(new Blockly.FieldDropdown([['distance','distance'],['angle','angle'],['circle area','circle']]), 'MODE')
-        .appendField('x1') .appendField(new Blockly.FieldNumber(0,0,100000,1),'X1')
-        .appendField('y1') .appendField(new Blockly.FieldNumber(0,0,100000,1),'Y1')
-        .appendField('x2') .appendField(new Blockly.FieldNumber(100,0,100000,1),'X2')
-        .appendField('y2') .appendField(new Blockly.FieldNumber(0,0,100000,1),'Y2')
-        .appendField('x3') .appendField(new Blockly.FieldNumber(100,0,100000,1),'X3')
-        .appendField('y3') .appendField(new Blockly.FieldNumber(100,0,100000,1),'Y3')
-        .appendField('px/km') .appendField(new Blockly.FieldNumber(1,0.0001,100000,0.1),'SCALE');
+        .appendField(
+          new Blockly.FieldDropdown([
+            ['distance', 'distance'],
+            ['angle', 'angle'],
+            ['circle area', 'circle'],
+          ]),
+          'MODE',
+        )
+        .appendField('x1')
+        .appendField(new Blockly.FieldNumber(0, 0, 100000, 1), 'X1')
+        .appendField('y1')
+        .appendField(new Blockly.FieldNumber(0, 0, 100000, 1), 'Y1')
+        .appendField('x2')
+        .appendField(new Blockly.FieldNumber(100, 0, 100000, 1), 'X2')
+        .appendField('y2')
+        .appendField(new Blockly.FieldNumber(0, 0, 100000, 1), 'Y2')
+        .appendField('x3')
+        .appendField(new Blockly.FieldNumber(100, 0, 100000, 1), 'X3')
+        .appendField('y3')
+        .appendField(new Blockly.FieldNumber(100, 0, 100000, 1), 'Y3')
+        .appendField('px/km')
+        .appendField(new Blockly.FieldNumber(1, 0.0001, 100000, 0.1), 'SCALE');
       this.setPreviousStatement(true, null);
       this.setNextStatement(true, null);
       this.setStyle('display_style');
-      this.setTooltip('Measure distance/angle/circle area in pixels and km (using px/km). Change values to see results.');
+      this.setTooltip(
+        'Measure distance/angle/circle area in pixels and km (using px/km). Change values to see results.',
+      );
     },
   },
   display_measure_objects: {
     init(this: Blockly.Block) {
-      const menu = function(this: Blockly.FieldDropdown): [string, string][] {
-        const base: [string, string][] = [['picked point 1', '__picked1__'], ['picked point 2', '__picked2__'], ['any detected', 'any']];
-        const labels = objectLabelOptions().filter(([,v]) => v !== 'any');
-        for (const [name, val] of labels) if (!base.some(b=>b[1]===val)) base.push([name, val]);
+      const menu = function (this: Blockly.FieldDropdown): [string, string][] {
+        const base: [string, string][] = [
+          ['picked point 1', '__picked1__'],
+          ['picked point 2', '__picked2__'],
+          ['any detected', 'any'],
+        ];
+        const labels = objectLabelOptions().filter(([, v]) => v !== 'any');
+        for (const [name, val] of labels)
+          if (!base.some((b) => b[1] === val)) base.push([name, val]);
         const current = this.getValue?.();
-        if (current && !base.some(([,v]) => v===current)) base.push([current, current]);
+        if (current && !base.some(([, v]) => v === current)) base.push([current, current]);
         return base;
       };
       this.appendDummyInput()
@@ -1718,11 +1932,13 @@ Blockly.common.defineBlocks({
         .appendField('to')
         .appendField(new Blockly.FieldDropdown(menu), 'B')
         .appendField('px/km')
-        .appendField(new Blockly.FieldNumber(1,0.0001,100000,0.1), 'SCALE');
+        .appendField(new Blockly.FieldNumber(1, 0.0001, 100000, 0.1), 'SCALE');
       this.setPreviousStatement(true, null);
       this.setNextStatement(true, null);
       this.setStyle('display_style');
-      this.setTooltip('Track distance between two picked/detected objects every frame (video/live). Click preview to set picked points.');
+      this.setTooltip(
+        'Track distance between two picked/detected objects every frame (video/live). Click preview to set picked points.',
+      );
     },
   },
   display_value: {
@@ -1782,7 +1998,9 @@ Blockly.common.defineBlocks({
       add.appendField(
         new Blockly.FieldImage(
           'data:image/svg+xml;utf8,' +
-            encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16"><circle cx="8" cy="8" r="7" fill="#0f766e"/><path d="M8 4v8M4 8h8" stroke="white" stroke-width="1.8" stroke-linecap="round"/></svg>'),
+            encodeURIComponent(
+              '<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16"><circle cx="8" cy="8" r="7" fill="#0f766e"/><path d="M8 4v8M4 8h8" stroke="white" stroke-width="1.8" stroke-linecap="round"/></svg>',
+            ),
           16,
           16,
           '+',
@@ -1793,7 +2011,9 @@ Blockly.common.defineBlocks({
         add.appendField(
           new Blockly.FieldImage(
             'data:image/svg+xml;utf8,' +
-              encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16"><circle cx="8" cy="8" r="7" fill="#64748b"/><path d="M4 8h8" stroke="white" stroke-width="1.8" stroke-linecap="round"/></svg>'),
+              encodeURIComponent(
+                '<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16"><circle cx="8" cy="8" r="7" fill="#64748b"/><path d="M4 8h8" stroke="white" stroke-width="1.8" stroke-linecap="round"/></svg>',
+              ),
             16,
             16,
             '-',
@@ -1854,16 +2074,16 @@ Blockly.common.defineBlocks({
     init(this: Blockly.Block) {
       const field = new Blockly.FieldDropdown(imageOptions);
       attachFilePicker(field, 'image');
-      this.appendDummyInput()
-        .appendField('load image')
-        .appendField(field, 'SRC');
+      this.appendDummyInput().appendField('load image').appendField(field, 'SRC');
       // Start on the harmless placeholder: dragging the block in must never
       // open a file dialog or silently pick an old picture.
       field.setValue('__none__');
       this.setPreviousStatement(true, null);
       this.setNextStatement(true, null);
       this.setStyle('media_style');
-      this.setTooltip('Pick a picture from the dropdown, or choose Browse… to add one from your computer.');
+      this.setTooltip(
+        'Pick a picture from the dropdown, or choose Browse… to add one from your computer.',
+      );
     },
   },
   media_camera: {
@@ -2102,9 +2322,7 @@ Blockly.common.defineBlocks({
       this.appendValueInput('HOURS')
         .setCheck('Number')
         .appendField('animate satellite clouds for last hours');
-      this.appendValueInput('STEP')
-        .setCheck('Number')
-        .appendField('every minutes');
+      this.appendValueInput('STEP').setCheck('Number').appendField('every minutes');
       this.setPreviousStatement(true, null);
       this.setNextStatement(true, null);
       this.setStyle('sat_style');
@@ -2126,13 +2344,11 @@ Blockly.common.defineBlocks({
   },
   sat_cloud_path_show: {
     init(this: Blockly.Block) {
-      this.appendValueInput('HOUR').setCheck('Number').appendField('show where clouds go next from hour');
-      this.appendValueInput('HOURS')
+      this.appendValueInput('HOUR')
         .setCheck('Number')
-        .appendField('for hours');
-      this.appendValueInput('STEP')
-        .setCheck('Number')
-        .appendField('every minutes');
+        .appendField('show where clouds go next from hour');
+      this.appendValueInput('HOURS').setCheck('Number').appendField('for hours');
+      this.appendValueInput('STEP').setCheck('Number').appendField('every minutes');
       this.setPreviousStatement(true, null);
       this.setNextStatement(true, null);
       this.setStyle('sat_style');
@@ -2302,9 +2518,7 @@ Blockly.common.defineBlocks({
     init(this: Blockly.Block) {
       const field = new ModelUrlDropdown('classifier');
       attachModelPicker(field);
-      this.appendDummyInput()
-        .appendField('load classifier')
-        .appendField(field, 'URL');
+      this.appendDummyInput().appendField('load classifier').appendField(field, 'URL');
       this.setPreviousStatement(true, null);
       this.setNextStatement(true, null);
       this.setStyle('model_style');
@@ -2427,9 +2641,7 @@ Blockly.common.defineBlocks({
           'KIND',
         )
         .appendField(urlField, 'URL');
-      this.appendDummyInput()
-        .appendField('browse')
-        .appendField(browse, 'BROWSE');
+      this.appendDummyInput().appendField('browse').appendField(browse, 'BROWSE');
       this.setPreviousStatement(true, null);
       this.setNextStatement(true, null);
       this.setStyle('object_style');
@@ -2735,7 +2947,9 @@ Blockly.common.defineBlocks({
       this.appendDummyInput().appendField('number of disease spots');
       this.setOutput(true, 'Number');
       this.setStyle('object_style');
-      this.setTooltip('How many diseased patches were found by the last "find disease spots" block.');
+      this.setTooltip(
+        'How many diseased patches were found by the last "find disease spots" block.',
+      );
     },
   },
   spots_area: {
@@ -2797,7 +3011,9 @@ Blockly.common.defineBlocks({
       this.setPreviousStatement(true, null);
       this.setNextStatement(true, null);
       this.setStyle('display_style');
-      this.setTooltip('Draw a rectangle on the preview. Plug object x / y / width / height into it.');
+      this.setTooltip(
+        'Draw a rectangle on the preview. Plug object x / y / width / height into it.',
+      );
       shadowNumber(this, 'X', 10);
       shadowNumber(this, 'Y', 10);
       shadowNumber(this, 'W', 100);
@@ -2891,15 +3107,18 @@ export function refreshModelFields(workspace: Blockly.Workspace) {
   }
 }
 
-
 Blockly.common.defineBlocks({
   sat_coords: {
     init(this: Blockly.Block) {
       this.appendDummyInput()
-        .appendField('set coords  N').appendField(new Blockly.FieldNumber(0,-90,90,0.0001),'N')
-        .appendField('S').appendField(new Blockly.FieldNumber(0,-90,90,0.0001),'S')
-        .appendField('W').appendField(new Blockly.FieldNumber(0,-180,180,0.0001),'W')
-        .appendField('E').appendField(new Blockly.FieldNumber(0,-180,180,0.0001),'E');
+        .appendField('set coords  N')
+        .appendField(new Blockly.FieldNumber(0, -90, 90, 0.0001), 'N')
+        .appendField('S')
+        .appendField(new Blockly.FieldNumber(0, -90, 90, 0.0001), 'S')
+        .appendField('W')
+        .appendField(new Blockly.FieldNumber(0, -180, 180, 0.0001), 'W')
+        .appendField('E')
+        .appendField(new Blockly.FieldNumber(0, -180, 180, 0.0001), 'E');
       this.setPreviousStatement(true, null);
       this.setNextStatement(true, null);
       this.setStyle('sat_style');

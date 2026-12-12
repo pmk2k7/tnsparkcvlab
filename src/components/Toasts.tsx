@@ -7,8 +7,11 @@ export function Toasts() {
   if (!toast) return null;
 
   return (
-    <div className="toast" role="status" onClick={dismiss}>
-      {toast.text}
-    </div>
+    <output className="toast">
+      <span>{toast.text}</span>
+      <button type="button" className="toast-x" aria-label="Dismiss notification" onClick={dismiss}>
+        ✕
+      </button>
+    </output>
   );
 }

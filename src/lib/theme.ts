@@ -13,7 +13,18 @@ export const BLOCK_COLORS = {
   object: '#65A30D',
 };
 
-export const CATEGORY_ORDER = ['Events', 'Control', 'Display', 'Media', 'Image Processing', 'Segmentation', 'Human Body', 'SAT', 'Model', 'Object'];
+export const CATEGORY_ORDER = [
+  'Events',
+  'Control',
+  'Display',
+  'Media',
+  'Image Processing',
+  'Segmentation',
+  'Human Body',
+  'SAT',
+  'Model',
+  'Object',
+];
 
 export const CATEGORY_COLORS = [
   BLOCK_COLORS.events,

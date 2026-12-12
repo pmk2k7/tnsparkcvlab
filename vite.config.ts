@@ -5,7 +5,11 @@ import fs from 'node:fs';
 import path from 'node:path';
 
 function readJson(file) {
-  try { return JSON.parse(fs.readFileSync(file, 'utf8')); } catch { return null; }
+  try {
+    return JSON.parse(fs.readFileSync(file, 'utf8'));
+  } catch {
+    return null;
+  }
 }
 
 function writeJson(file, value) {
@@ -13,7 +17,10 @@ function writeJson(file, value) {
 }
 
 function sanitizeFolder(name) {
-  const clean = String(name || '').trim().replace(/[^a-zA-Z0-9._-]+/g, '-').replace(/^-+|-+$/g, '');
+  const clean = String(name || '')
+    .trim()
+    .replace(/[^a-zA-Z0-9._-]+/g, '-')
+    .replace(/^-+|-+$/g, '');
   if (!clean || clean === '.' || clean === '..') throw new Error('Invalid model folder name.');
   return clean;
 }
@@ -40,7 +47,8 @@ function upsertModelIndex(modelsRoot, entry) {
   const index = readJson(indexPath) ?? { generated: new Date().toISOString(), models: [] };
   const models = Array.isArray(index.models) ? index.models : [];
   const i = models.findIndex((m) => m && m.folder === entry.folder);
-  if (i >= 0) models[i] = entry; else models.push(entry);
+  if (i >= 0) models[i] = entry;
+  else models.push(entry);
   models.sort((a, b) => String(a.folder).localeCompare(String(b.folder)));
   writeJson(indexPath, { generated: new Date().toISOString(), models });
   return models;
@@ -49,7 +57,9 @@ function upsertModelIndex(modelsRoot, entry) {
 function removeFromModelIndex(modelsRoot, folder) {
   const indexPath = path.join(modelsRoot, 'index.json');
   const index = readJson(indexPath) ?? { generated: new Date().toISOString(), models: [] };
-  const models = (Array.isArray(index.models) ? index.models : []).filter((m) => !(m && m.folder === folder));
+  const models = (Array.isArray(index.models) ? index.models : []).filter(
+    (m) => !(m && m.folder === folder),
+  );
   writeJson(indexPath, { generated: new Date().toISOString(), models });
   return models;
 }
@@ -60,9 +70,16 @@ function localModelsPlugin() {
     configureServer(server) {
       const modelsRoot = path.resolve(process.cwd(), 'public/models');
       server.middlewares.use('/__cvlab/models/import', (req, res) => {
-        if (req.method !== 'POST') { res.statusCode = 405; res.end('Method not allowed'); return; }
+        if (req.method !== 'POST') {
+          res.statusCode = 405;
+          res.end('Method not allowed');
+          return;
+        }
         let body = '';
-        req.on('data', (c) => { body += c; if (body.length > 80 * 1024 * 1024) req.destroy(); });
+        req.on('data', (c) => {
+          body += c;
+          if (body.length > 80 * 1024 * 1024) req.destroy();
+        });
         req.on('end', () => {
           try {
             const payload = JSON.parse(body || '{}');
@@ -79,21 +96,33 @@ function localModelsPlugin() {
               fs.writeFileSync(path.join(dir, name), buf);
             }
             const entry = readModelEntry(dir, folder);
-            if (payload.kind === 'classifier' || payload.kind === 'detector') entry.kind = payload.kind;
+            if (payload.kind === 'classifier' || payload.kind === 'detector')
+              entry.kind = payload.kind;
             const models = upsertModelIndex(modelsRoot, entry);
             res.setHeader('Content-Type', 'application/json');
             res.end(JSON.stringify({ ok: true, entry, models }));
           } catch (err) {
             res.statusCode = 400;
             res.setHeader('Content-Type', 'application/json');
-            res.end(JSON.stringify({ ok: false, error: err instanceof Error ? err.message : String(err) }));
+            res.end(
+              JSON.stringify({
+                ok: false,
+                error: err instanceof Error ? err.message : String(err),
+              }),
+            );
           }
         });
       });
       server.middlewares.use('/__cvlab/models/delete', (req, res) => {
-        if (req.method !== 'POST') { res.statusCode = 405; res.end('Method not allowed'); return; }
+        if (req.method !== 'POST') {
+          res.statusCode = 405;
+          res.end('Method not allowed');
+          return;
+        }
         let body = '';
-        req.on('data', (c) => { body += c; });
+        req.on('data', (c) => {
+          body += c;
+        });
         req.on('end', () => {
           try {
             const payload = JSON.parse(body || '{}');
@@ -106,7 +135,12 @@ function localModelsPlugin() {
           } catch (err) {
             res.statusCode = 400;
             res.setHeader('Content-Type', 'application/json');
-            res.end(JSON.stringify({ ok: false, error: err instanceof Error ? err.message : String(err) }));
+            res.end(
+              JSON.stringify({
+                ok: false,
+                error: err instanceof Error ? err.message : String(err),
+              }),
+            );
           }
         });
       });

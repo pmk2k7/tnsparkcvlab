@@ -11,7 +11,13 @@ export default function App() {
     <div className={`app ${play ? 'play-mode' : ''}`}>
       {!play && <Header />}
       <main className={`main ${play ? 'play-main' : ''}`}>
-        <section className={`workspace-pane ${play ? 'play-hidden' : ''}`} aria-hidden={play}>
+        {/* One page-level heading for screen readers; the visual brand is not a heading. */}
+        <h1 className="sr-only">TN SPARK CV Lab</h1>
+        <section
+          className={`workspace-pane ${play ? 'play-hidden' : ''}`}
+          aria-label="Blocks workspace"
+          aria-hidden={play}
+        >
           <ErrorBoundary area="Blocks workspace">
             <WorkspacePane />
           </ErrorBoundary>

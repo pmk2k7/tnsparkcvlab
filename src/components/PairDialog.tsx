@@ -31,10 +31,7 @@ export function PairDialog({ open, onClose }: Props) {
   const pairUrl = code ? mobilePairUrl(code, secret) : '';
 
   useEffect(() => {
-    if (!pairUrl) {
-      setQr('');
-      return;
-    }
+    if (!pairUrl) return;
     let alive = true;
     void QRCode.toDataURL(pairUrl, {
       margin: 1,
@@ -58,7 +55,20 @@ export function PairDialog({ open, onClose }: Props) {
     return () => window.clearTimeout(timer);
   }, [copied]);
 
+  // Escape closes the dialog; the backdrop handles pointer clicks.
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') onClose();
+    };
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  }, [open, onClose]);
+
   if (!open) return null;
+
+  // The QR image is only rendered while a code exists, so drop it when the link goes away.
+  const qrSrc = pairUrl ? qr : '';
 
   const copyLink = async () => {
     try {
@@ -74,14 +84,14 @@ export function PairDialog({ open, onClose }: Props) {
   const askApprove = status === 'connected';
 
   return (
-    <div className="pair-backdrop" onClick={onClose}>
-      <div
-        className="pair-card"
-        role="dialog"
-        aria-modal="true"
-        aria-label="Pair a mobile phone"
-        onClick={(event) => event.stopPropagation()}
-      >
+    <div
+      className="pair-backdrop"
+      role="presentation"
+      onClick={(event) => {
+        if (event.target === event.currentTarget) onClose();
+      }}
+    >
+      <dialog className="pair-card" open aria-modal="true" aria-label="Pair a mobile phone">
         <header className="pair-head">
           <div>
             <h2>மொபைலுடன் இணைக்க</h2>
@@ -112,8 +122,8 @@ export function PairDialog({ open, onClose }: Props) {
               <p className="pair-note">{message}</p>
             </div>
             <div className="pair-qr">
-              {qr ? (
-                <img src={qr} alt="Pairing QR code" width={232} height={232} />
+              {qrSrc ? (
+                <img src={qrSrc} alt="Pairing QR code" width={232} height={232} />
               ) : (
                 <div className="pair-qr-empty">QR தயாராகிறது…</div>
               )}
@@ -130,8 +140,7 @@ export function PairDialog({ open, onClose }: Props) {
           <div className="pair-body pair-center">
             <div className="pair-badge ok">📱 {phone} இணைந்தது</div>
             <p className="pair-note">
-              இந்த மொபைலுக்கு உங்கள் நிரலை அனுப்பவா? அனுமதித்தால் மட்டுமே phone-ல் Run
-              செய்யப்படும்.
+              இந்த மொபைலுக்கு உங்கள் நிரலை அனுப்பவா? அனுமதித்தால் மட்டுமே phone-ல் Run செய்யப்படும்.
             </p>
             <div className="pair-row">
               <button type="button" className="pair-btn primary" onClick={approvePhone}>
@@ -152,8 +161,13 @@ export function PairDialog({ open, onClose }: Props) {
                 {phoneRunning ? 'இயங்குகிறது' : 'தயார்'}
               </span>
             </div>
-            <label className="pair-toggle">
+            <label
+              className="pair-toggle"
+              htmlFor="cvlab-mirror-run"
+              aria-label="Run-ஐ மொபைலிலும் இயக்கு"
+            >
               <input
+                id="cvlab-mirror-run"
                 type="checkbox"
                 checked={mirror}
                 onChange={(event) => setMirror(event.target.checked)}
@@ -172,8 +186,7 @@ export function PairDialog({ open, onClose }: Props) {
               </button>
             </div>
             <p className="pair-note">
-              மொபைலில் <b>கேமராவை அனுமதி</b> பொத்தானை ஒருமுறை தட்டினால் மட்டுமே camera
-              வேலை செய்யும்.
+              மொபைலில் <b>கேமராவை அனுமதி</b> பொத்தானை ஒருமுறை தட்டினால் மட்டுமே camera வேலை செய்யும்.
             </p>
           </div>
         )}
@@ -186,7 +199,7 @@ export function PairDialog({ open, onClose }: Props) {
             மூடு
           </button>
         </footer>
-      </div>
+      </dialog>
     </div>
   );
 }

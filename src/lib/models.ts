@@ -138,13 +138,15 @@ function toEntry(entry: ModelManifestEntry): ModelEntry | null {
   if (!folder) return null;
 
   const declared = String(entry.kind ?? entry.type ?? '').toLowerCase();
-  const kind: ModelKind = declared === 'detector' || declared === 'object' ? 'detector' : 'classifier';
+  const kind: ModelKind =
+    declared === 'detector' || declared === 'object' ? 'detector' : 'classifier';
 
   const labels = Array.isArray(entry.labels)
     ? entry.labels.filter((label): label is string => typeof label === 'string')
     : [];
   const declaredCount = Number(entry.labelCount);
-  const labelCount = labels.length || (Number.isFinite(declaredCount) && declaredCount > 0 ? declaredCount : 0);
+  const labelCount =
+    labels.length || (Number.isFinite(declaredCount) && declaredCount > 0 ? declaredCount : 0);
 
   const url =
     typeof entry.url === 'string' && entry.url.trim()

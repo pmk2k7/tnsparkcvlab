@@ -112,7 +112,8 @@ function describePeerError(error: unknown) {
   const type = (error as { type?: string }).type ?? '';
   if (type === 'unavailable-id') return 'குறியீடு மோதியது — புதிய குறியீடு உருவாக்கப்படுகிறது…';
   if (type === 'network') return 'இணைய இணைப்பைச் சரிபார்க்கவும்';
-  if (type === 'server-error') return 'Pairing சேவை இப்போது கிடைக்கவில்லை — சிறிது நேரம் கழித்து முயற்சிக்கவும்';
+  if (type === 'server-error')
+    return 'Pairing சேவை இப்போது கிடைக்கவில்லை — சிறிது நேரம் கழித்து முயற்சிக்கவும்';
   if (type === 'browser-incompatible') return 'இந்த browser-ல் WebRTC ஆதரவு இல்லை';
   return 'இணைப்பில் சிக்கல் — மீண்டும் முயற்சிக்கவும்';
 }

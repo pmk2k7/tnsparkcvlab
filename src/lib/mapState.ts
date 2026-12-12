@@ -173,11 +173,12 @@ class MapState {
     this.emit();
   }
 
-
-
   setCloudCover(hour: number, cover: number) {
     if (!Number.isFinite(hour) || !Number.isFinite(cover)) return;
-    this.cloudCover = { hour: Math.max(0, Math.round(hour)), cover: Math.max(0, Math.min(100, cover)) };
+    this.cloudCover = {
+      hour: Math.max(0, Math.round(hour)),
+      cover: Math.max(0, Math.min(100, cover)),
+    };
     this.emit();
   }
 
@@ -204,19 +205,13 @@ class MapState {
 
   setSatelliteClouds(set: SatelliteCloudSet, startFrame = set.frames.length - 1) {
     this.satelliteClouds = set;
-    this.satelliteFrame = Math.max(
-      0,
-      Math.min(set.frames.length - 1, Math.round(startFrame)),
-    );
+    this.satelliteFrame = Math.max(0, Math.min(set.frames.length - 1, Math.round(startFrame)));
     this.emit();
   }
 
   setSatelliteFrame(index: number) {
     if (!this.satelliteClouds) return;
-    const next = Math.max(
-      0,
-      Math.min(this.satelliteClouds.frames.length - 1, Math.round(index)),
-    );
+    const next = Math.max(0, Math.min(this.satelliteClouds.frames.length - 1, Math.round(index)));
     if (next === this.satelliteFrame) return;
     this.satelliteFrame = next;
     this.emit();

@@ -59,8 +59,7 @@ const CACHE_LIMIT = 80;
 const EARTH_RADIUS = 6378137;
 const frameCache = new Map<string, SatelliteFrame>();
 
-const clamp = (value: number, min: number, max: number) =>
-  Math.max(min, Math.min(max, value));
+const clamp = (value: number, min: number, max: number) => Math.max(min, Math.min(max, value));
 
 function isAbort(error: unknown) {
   return error instanceof Error && error.name === 'AbortError';
@@ -172,9 +171,7 @@ async function availableFrames(hours: number, signal?: AbortSignal): Promise<num
       // A missing day is fine; other days can still supply frames.
     }
   }
-  return [...times]
-    .sort((a, b) => a - b)
-    .filter((t) => t <= end + 5 * 60 * 1000);
+  return [...times].sort((a, b) => a - b).filter((t) => t <= end + 5 * 60 * 1000);
 }
 
 /**
@@ -226,8 +223,7 @@ function blurAlpha(source: Uint8ClampedArray, width: number, height: number) {
     const row = y * width;
     const down = Math.min(height - 1, y + 1) * width;
     for (let x = 0; x < width; x += 1) {
-      output[row + x] =
-        (horizontal[up + x] + horizontal[row + x] * 2 + horizontal[down + x]) / 4;
+      output[row + x] = (horizontal[up + x] + horizontal[row + x] * 2 + horizontal[down + x]) / 4;
     }
   }
   return output;
@@ -367,7 +363,11 @@ async function fetchFrame(
     bitmap.close();
     if (!masked) return null;
 
-    const frame: SatelliteFrame = { time: stamp ?? 'latest', dataUrl: masked.dataUrl, metrics: masked.metrics };
+    const frame: SatelliteFrame = {
+      time: stamp ?? 'latest',
+      dataUrl: masked.dataUrl,
+      metrics: masked.metrics,
+    };
     frameCache.set(key, frame);
     if (frameCache.size > CACHE_LIMIT) {
       const oldest = frameCache.keys().next().value;
@@ -441,9 +441,7 @@ function haversineKm(a: [number, number], b: [number, number]) {
   const dLon = toRad(b[1] - a[1]);
   const lat1 = toRad(a[0]);
   const lat2 = toRad(b[0]);
-  const h =
-    Math.sin(dLat / 2) ** 2 +
-    Math.cos(lat1) * Math.cos(lat2) * Math.sin(dLon / 2) ** 2;
+  const h = Math.sin(dLat / 2) ** 2 + Math.cos(lat1) * Math.cos(lat2) * Math.sin(dLon / 2) ** 2;
   return 2 * R * Math.asin(Math.min(1, Math.sqrt(h)));
 }
 
@@ -452,9 +450,7 @@ function bearingDeg(a: [number, number], b: [number, number]) {
   const lat2 = toRad(b[0]);
   const dLon = toRad(b[1] - a[1]);
   const y = Math.sin(dLon) * Math.cos(lat2);
-  const x =
-    Math.cos(lat1) * Math.sin(lat2) -
-    Math.sin(lat1) * Math.cos(lat2) * Math.cos(dLon);
+  const x = Math.cos(lat1) * Math.sin(lat2) - Math.sin(lat1) * Math.cos(lat2) * Math.cos(dLon);
   return ((toDeg(Math.atan2(y, x)) % 360) + 360) % 360;
 }
 

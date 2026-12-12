@@ -2,7 +2,9 @@ export type GrayscaleMethod = 'luminosity' | 'average' | 'lightness';
 export type ThresholdMethod = 'binary' | 'otsu';
 export type EdgeKernel = 'sobel' | 'prewitt' | 'laplacian';
 
-function clamp(v:number,min:number,max:number){ return Math.max(min, Math.min(max, v)); }
+function clamp(v: number, min: number, max: number) {
+  return Math.max(min, Math.min(max, v));
+}
 
 export function cloneImageData(src: ImageData): ImageData {
   return new ImageData(new Uint8ClampedArray(src.data), src.width, src.height);
@@ -12,7 +14,12 @@ function luminance(r: number, g: number, b: number) {
   return 0.2126 * r + 0.7152 * g + 0.0722 * b;
 }
 
-export function applyChannelGain(src: ImageData, rGain: number, gGain: number, bGain: number): ImageData {
+export function applyChannelGain(
+  src: ImageData,
+  rGain: number,
+  gGain: number,
+  bGain: number,
+): ImageData {
   const out = cloneImageData(src);
   const d = out.data;
   const fr = rGain / 100;
@@ -45,7 +52,7 @@ export function toGrayscale(src: ImageData, method: GrayscaleMethod): ImageData 
 }
 
 function otsuLevel(data: Uint8ClampedArray) {
-  const histogram = new Array<number>(256).fill(0);
+  const histogram = Array.from({ length: 256 }, () => 0);
   const pixels = data.length / 4;
   for (let i = 0; i < data.length; i += 4) {
     histogram[Math.round(luminance(data[i], data[i + 1], data[i + 2]))] += 1;
@@ -67,8 +74,7 @@ function otsuLevel(data: Uint8ClampedArray) {
     sumBackground += t * histogram[t];
     const meanBackground = sumBackground / weightBackground;
     const meanForeground = (total - sumBackground) / weightForeground;
-    const variance =
-      weightBackground * weightForeground * (meanBackground - meanForeground) ** 2;
+    const variance = weightBackground * weightForeground * (meanBackground - meanForeground) ** 2;
 
     if (variance > bestVariance) {
       bestVariance = variance;
@@ -81,7 +87,9 @@ function otsuLevel(data: Uint8ClampedArray) {
 export function thresholdImage(src: ImageData, level: number, method: ThresholdMethod): ImageData {
   const out = cloneImageData(src);
   const d = out.data;
-  const cut = method === 'otsu' ? otsuLevel(d) : level;
+  // Otsu returns the last bin of the dark class, so the bright class starts
+  // one level higher — without the +1 a bimodal image would turn fully white.
+  const cut = method === 'otsu' ? otsuLevel(d) + 1 : level;
   for (let i = 0; i < d.length; i += 4) {
     const v = luminance(d[i], d[i + 1], d[i + 2]) >= cut ? 255 : 0;
     d[i] = v;
@@ -131,8 +139,7 @@ export function makeTransparent(src: ImageData, level: number, mode: 'below' | '
   const d = out.data;
   for (let i = 0; i < d.length; i += 4) {
     const brightness = luminance(d[i], d[i + 1], d[i + 2]);
-    const shouldClear =
-      mode === 'below' ? brightness < level : brightness > level;
+    const shouldClear = mode === 'below' ? brightness < level : brightness > level;
     if (shouldClear) {
       d[i + 3] = 0; // alpha = 0 (transparent)
     }
@@ -154,9 +161,7 @@ export function chromaKey(
   const tol = (tolerance / 100) * 441.67; // max RGB distance ~441.67
   for (let i = 0; i < d.length; i += 4) {
     const dist = Math.sqrt(
-      (d[i] - targetR) ** 2 +
-        (d[i + 1] - targetG) ** 2 +
-        (d[i + 2] - targetB) ** 2,
+      (d[i] - targetR) ** 2 + (d[i + 1] - targetG) ** 2 + (d[i + 2] - targetB) ** 2,
     );
     if (dist <= tol) {
       d[i + 3] = 0; // transparent
@@ -165,11 +170,7 @@ export function chromaKey(
   return out;
 }
 
-export function blurImage(
-  src: ImageData,
-  kernelSize: number,
-  type: 'gaussian' | 'box',
-): ImageData {
+export function blurImage(src: ImageData, kernelSize: number, type: 'gaussian' | 'box'): ImageData {
   const { width: w, height: h } = src;
   const out = cloneImageData(src);
   const d = out.data;
@@ -200,7 +201,10 @@ export function blurImage(
 
   for (let y = 0; y < h; y++) {
     for (let x = 0; x < w; x++) {
-      let r = 0, g = 0, b = 0, a = 0;
+      let r = 0,
+        g = 0,
+        b = 0,
+        a = 0;
       for (let ky = 0; ky < kernelSize; ky++) {
         for (let kx = 0; kx < kernelSize; kx++) {
           const sy = Math.min(h - 1, Math.max(0, y + ky - half));
@@ -234,7 +238,10 @@ export function erode(src: ImageData, iterations: number, kernelSize: number): I
     const nd = next.data;
     for (let y = 0; y < h; y++) {
       for (let x = 0; x < w; x++) {
-        let minR = 255, minG = 255, minB = 255, minA = 255;
+        let minR = 255,
+          minG = 255,
+          minB = 255,
+          minA = 255;
         for (let ky = 0; ky < kernelSize; ky++) {
           for (let kx = 0; kx < kernelSize; kx++) {
             const sy = Math.min(h - 1, Math.max(0, y + ky - half));
@@ -269,7 +276,10 @@ export function dilate(src: ImageData, iterations: number, kernelSize: number): 
     const nd = next.data;
     for (let y = 0; y < h; y++) {
       for (let x = 0; x < w; x++) {
-        let maxR = 0, maxG = 0, maxB = 0, maxA = 0;
+        let maxR = 0,
+          maxG = 0,
+          maxB = 0,
+          maxA = 0;
         for (let ky = 0; ky < kernelSize; ky++) {
           for (let kx = 0; kx < kernelSize; kx++) {
             const sy = Math.min(h - 1, Math.max(0, y + ky - half));
@@ -293,7 +303,11 @@ export function dilate(src: ImageData, iterations: number, kernelSize: number): 
   return current;
 }
 
-export function detectContours(src: ImageData, _mode: 'all' | 'external', _minArea: number): ImageData {
+export function detectContours(
+  src: ImageData,
+  _mode: 'all' | 'external',
+  _minArea: number,
+): ImageData {
   // Simple contour detection: find edges and highlight them
   const { width: w, height: h } = src;
   const out = cloneImageData(src);
@@ -380,10 +394,12 @@ export function edgeDetect(src: ImageData, kernel: EdgeKernel): ImageData {
   return out;
 }
 
-
 function rgbToHsv(r: number, g: number, b: number): [number, number, number] {
-  const rn = r / 255, gn = g / 255, bn = b / 255;
-  const max = Math.max(rn, gn, bn), min = Math.min(rn, gn, bn);
+  const rn = r / 255,
+    gn = g / 255,
+    bn = b / 255;
+  const max = Math.max(rn, gn, bn),
+    min = Math.min(rn, gn, bn);
   const d = max - min;
   let h = 0;
   if (d !== 0) {
@@ -406,7 +422,16 @@ export function colorRangeMask(
   const out = cloneImageData(src);
   const d = out.data;
   const tol = Math.max(0, Math.min(180, tolerance));
-  const hueTarget = target === 'green' ? 120 : target === 'red' ? 0 : target === 'blue' ? 240 : target === 'yellow' ? 60 : ((customHue % 360) + 360) % 360;
+  const hueTarget =
+    target === 'green'
+      ? 120
+      : target === 'red'
+        ? 0
+        : target === 'blue'
+          ? 240
+          : target === 'yellow'
+            ? 60
+            : ((customHue % 360) + 360) % 360;
   for (let i = 0; i < d.length; i += 4) {
     const a = d[i + 3];
     if (a === 0) continue;
@@ -414,9 +439,10 @@ export function colorRangeMask(
     let dh = Math.abs(h - hueTarget);
     dh = Math.min(dh, 360 - dh);
     // red wraps around 0
-    const match = target === 'red'
-      ? (h <= tol || h >= 360 - tol) && s >= 20 && v >= 15
-      : dh <= tol && s >= 20 && v >= 15;
+    const match =
+      target === 'red'
+        ? (h <= tol || h >= 360 - tol) && s >= 20 && v >= 15
+        : dh <= tol && s >= 20 && v >= 15;
     if (!match) {
       d[i + 3] = 0; // hide non-matching pixels
     }
@@ -424,7 +450,12 @@ export function colorRangeMask(
   return out;
 }
 
-export function morphology(src: ImageData, op: 'open' | 'close', iterations: number, kernelSize: number): ImageData {
+export function morphology(
+  src: ImageData,
+  op: 'open' | 'close',
+  iterations: number,
+  kernelSize: number,
+): ImageData {
   const it = Math.max(1, Math.min(10, Math.round(iterations)));
   const k = kernelSize === 5 ? 5 : 3;
   let out = src;
@@ -440,29 +471,34 @@ export function morphology(src: ImageData, op: 'open' | 'close', iterations: num
 
 export function removeSmallRegions(src: ImageData, minAreaPercent: number): ImageData {
   const out = cloneImageData(src);
-  const w = out.width, h = out.height;
+  const w = out.width,
+    h = out.height;
   const d = out.data;
   const total = w * h;
   const minArea = Math.max(1, Math.round((Math.max(0, minAreaPercent) / 100) * total));
   const visited = new Uint8Array(total);
   const idx = (x: number, y: number) => y * w + x;
-  const isFg = (p: number) => d[p * 4 + 3] > 10 && (d[p * 4] + d[p * 4 + 1] + d[p * 4 + 2]) > 30;
+  const isFg = (p: number) => d[p * 4 + 3] > 10 && d[p * 4] + d[p * 4 + 1] + d[p * 4 + 2] > 30;
   const stack: number[] = [];
   const comp: number[] = [];
   for (let y = 0; y < h; y++) {
     for (let x = 0; x < w; x++) {
       const p = idx(x, y);
       if (visited[p] || !isFg(p)) continue;
-      stack.length = 0; comp.length = 0;
-      stack.push(p); visited[p] = 1;
+      stack.length = 0;
+      comp.length = 0;
+      stack.push(p);
+      visited[p] = 1;
       while (stack.length) {
         const cur = stack.pop() as number;
         comp.push(cur);
-        const cx = cur % w, cy = (cur / w) | 0;
+        const cx = cur % w,
+          cy = (cur / w) | 0;
         const nbs = [cur - 1, cur + 1, cur - w, cur + w];
         for (const nb of nbs) {
           if (nb < 0 || nb >= total) continue;
-          const nx = nb % w, ny = (nb / w) | 0;
+          const nx = nb % w,
+            ny = (nb / w) | 0;
           if (Math.abs(nx - cx) + Math.abs(ny - cy) !== 1) continue;
           if (visited[nb] || !isFg(nb)) continue;
           visited[nb] = 1;
@@ -480,12 +516,12 @@ export function removeSmallRegions(src: ImageData, minAreaPercent: number): Imag
   return out;
 }
 
-
 export function cannyEdge(src: ImageData, threshold1: number, threshold2: number): ImageData {
   // 1) grayscale + light blur
   const gray = toGrayscale(src, 'luminosity');
   const blurred = blurImage(gray, 3, 'gaussian');
-  const w = blurred.width, h = blurred.height;
+  const w = blurred.width,
+    h = blurred.height;
   const d = blurred.data;
   const lum = new Float32Array(w * h);
   for (let i = 0, p = 0; i < d.length; i += 4, p++) lum[p] = d[i];
@@ -493,11 +529,13 @@ export function cannyEdge(src: ImageData, threshold1: number, threshold2: number
   // 2) Sobel gradients
   const mag = new Float32Array(w * h);
   const ang = new Float32Array(w * h);
-  const kx = [-1,0,1,-2,0,2,-1,0,1];
-  const ky = [-1,-2,-1,0,0,0,1,2,1];
+  const kx = [-1, 0, 1, -2, 0, 2, -1, 0, 1];
+  const ky = [-1, -2, -1, 0, 0, 0, 1, 2, 1];
   for (let y = 1; y < h - 1; y++) {
     for (let x = 1; x < w - 1; x++) {
-      let gx = 0, gy = 0, k = 0;
+      let gx = 0,
+        gy = 0,
+        k = 0;
       for (let ky2 = -1; ky2 <= 1; ky2++) {
         for (let kx2 = -1; kx2 <= 1; kx2++) {
           const v = lum[(y + ky2) * w + (x + kx2)];
@@ -517,21 +555,32 @@ export function cannyEdge(src: ImageData, threshold1: number, threshold2: number
   for (let y = 1; y < h - 1; y++) {
     for (let x = 1; x < w - 1; x++) {
       const idx = y * w + x;
-      let a = ang[idx] * 180 / Math.PI;
+      let a = (ang[idx] * 180) / Math.PI;
       if (a < 0) a += 180;
-      let q = 0, r = 0;
-      if ((a >= 0 && a < 22.5) || (a >= 157.5 && a <= 180)) { q = mag[idx + 1]; r = mag[idx - 1]; }
-      else if (a >= 22.5 && a < 67.5) { q = mag[idx - w + 1]; r = mag[idx + w - 1]; }
-      else if (a >= 67.5 && a < 112.5) { q = mag[idx - w]; r = mag[idx + w]; }
-      else { q = mag[idx - w - 1]; r = mag[idx + w + 1]; }
-      nms[idx] = (mag[idx] >= q && mag[idx] >= r) ? mag[idx] : 0;
+      let q = 0,
+        r = 0;
+      if ((a >= 0 && a < 22.5) || (a >= 157.5 && a <= 180)) {
+        q = mag[idx + 1];
+        r = mag[idx - 1];
+      } else if (a >= 22.5 && a < 67.5) {
+        q = mag[idx - w + 1];
+        r = mag[idx + w - 1];
+      } else if (a >= 67.5 && a < 112.5) {
+        q = mag[idx - w];
+        r = mag[idx + w];
+      } else {
+        q = mag[idx - w - 1];
+        r = mag[idx + w + 1];
+      }
+      nms[idx] = mag[idx] >= q && mag[idx] >= r ? mag[idx] : 0;
     }
   }
 
   // 4) Double threshold + hysteresis
   const low = Math.max(0, Math.min(255, Math.min(threshold1, threshold2)));
   const high = Math.max(0, Math.min(255, Math.max(threshold1, threshold2)));
-  const strong = 255, weak = 75;
+  const strong = 255,
+    weak = 75;
   const edge = new Uint8ClampedArray(w * h);
   for (let i = 0; i < nms.length; i++) {
     if (nms[i] >= high) edge[i] = strong;
@@ -545,9 +594,19 @@ export function cannyEdge(src: ImageData, threshold1: number, threshold2: number
       for (let x = 1; x < w - 1; x++) {
         const idx = y * w + x;
         if (edge[idx] !== weak) continue;
-        const hasStrong = edge[idx-1]===strong || edge[idx+1]===strong || edge[idx-w]===strong || edge[idx+w]===strong ||
-          edge[idx-w-1]===strong || edge[idx-w+1]===strong || edge[idx+w-1]===strong || edge[idx+w+1]===strong;
-        if (hasStrong) { edge[idx] = strong; changed = true; }
+        const hasStrong =
+          edge[idx - 1] === strong ||
+          edge[idx + 1] === strong ||
+          edge[idx - w] === strong ||
+          edge[idx + w] === strong ||
+          edge[idx - w - 1] === strong ||
+          edge[idx - w + 1] === strong ||
+          edge[idx + w - 1] === strong ||
+          edge[idx + w + 1] === strong;
+        if (hasStrong) {
+          edge[idx] = strong;
+          changed = true;
+        }
       }
     }
   }
@@ -557,13 +616,19 @@ export function cannyEdge(src: ImageData, threshold1: number, threshold2: number
   const od = out.data;
   for (let i = 0, p = 0; i < od.length; i += 4, p++) {
     const v = edge[p];
-    od[i] = v; od[i+1] = v; od[i+2] = v; od[i+3] = 255;
+    od[i] = v;
+    od[i + 1] = v;
+    od[i + 2] = v;
+    od[i + 3] = 255;
   }
   return out;
 }
 
-
-export function adjustBrightnessContrast(src: ImageData, brightness: number, contrast: number): ImageData {
+export function adjustBrightnessContrast(
+  src: ImageData,
+  brightness: number,
+  contrast: number,
+): ImageData {
   const out = cloneImageData(src);
   const d = out.data;
   const b = Math.max(-100, Math.min(100, brightness)) * 2.55;
@@ -579,20 +644,40 @@ export function adjustBrightnessContrast(src: ImageData, brightness: number, con
 
 function hsvToRgb(h: number, s: number, v: number): [number, number, number] {
   const c = v * s;
-  const hh = ((h % 360) + 360) % 360 / 60;
+  const hh = (((h % 360) + 360) % 360) / 60;
   const x = c * (1 - Math.abs((hh % 2) - 1));
-  let r1 = 0, g1 = 0, b1 = 0;
-  if (hh >= 0 && hh < 1) { r1 = c; g1 = x; }
-  else if (hh < 2) { r1 = x; g1 = c; }
-  else if (hh < 3) { g1 = c; b1 = x; }
-  else if (hh < 4) { g1 = x; b1 = c; }
-  else if (hh < 5) { r1 = x; b1 = c; }
-  else { r1 = c; b1 = x; }
+  let r1 = 0,
+    g1 = 0,
+    b1 = 0;
+  if (hh >= 0 && hh < 1) {
+    r1 = c;
+    g1 = x;
+  } else if (hh < 2) {
+    r1 = x;
+    g1 = c;
+  } else if (hh < 3) {
+    g1 = c;
+    b1 = x;
+  } else if (hh < 4) {
+    g1 = x;
+    b1 = c;
+  } else if (hh < 5) {
+    r1 = x;
+    b1 = c;
+  } else {
+    r1 = c;
+    b1 = x;
+  }
   const m = v - c;
   return [(r1 + m) * 255, (g1 + m) * 255, (b1 + m) * 255];
 }
 
-export function adjustHsv(src: ImageData, hueShift: number, satPercent: number, valPercent: number): ImageData {
+export function adjustHsv(
+  src: ImageData,
+  hueShift: number,
+  satPercent: number,
+  valPercent: number,
+): ImageData {
   const out = cloneImageData(src);
   const d = out.data;
   const sMul = Math.max(0, satPercent) / 100;
@@ -604,7 +689,9 @@ export function adjustHsv(src: ImageData, hueShift: number, satPercent: number, 
     const ns = Math.max(0, Math.min(100, s * sMul));
     const nv = Math.max(0, Math.min(100, v * vMul));
     const [r, g, b] = hsvToRgb(nh, ns / 100, nv / 100);
-    d[i] = clamp(r, 0, 255); d[i + 1] = clamp(g, 0, 255); d[i + 2] = clamp(b, 0, 255);
+    d[i] = clamp(r, 0, 255);
+    d[i + 1] = clamp(g, 0, 255);
+    d[i + 2] = clamp(b, 0, 255);
   }
   return out;
 }
@@ -618,13 +705,19 @@ function linearToSrgb(c: number) {
   return clamp(v * 255, 0, 255);
 }
 function rgbToLab(r: number, g: number, b: number): [number, number, number] {
-  const rl = srgbToLinear(r), gl = srgbToLinear(g), bl = srgbToLinear(b);
+  const rl = srgbToLinear(r),
+    gl = srgbToLinear(g),
+    bl = srgbToLinear(b);
   let x = rl * 0.4124564 + gl * 0.3575761 + bl * 0.1804375;
-  let y = rl * 0.2126729 + gl * 0.7151522 + bl * 0.0721750;
-  let z = rl * 0.0193339 + gl * 0.1191920 + bl * 0.9503041;
-  x /= 0.95047; y /= 1.00000; z /= 1.08883;
-  const f = (t: number) => t > 0.008856 ? Math.cbrt(t) : (7.787 * t) + 16 / 116;
-  const fx = f(x), fy = f(y), fz = f(z);
+  let y = rl * 0.2126729 + gl * 0.7151522 + bl * 0.072175;
+  let z = rl * 0.0193339 + gl * 0.119192 + bl * 0.9503041;
+  x /= 0.95047;
+  y /= 1.0;
+  z /= 1.08883;
+  const f = (t: number) => (t > 0.008856 ? Math.cbrt(t) : 7.787 * t + 16 / 116);
+  const fx = f(x),
+    fy = f(y),
+    fz = f(z);
   return [116 * fy - 16, 500 * (fx - fy), 200 * (fy - fz)];
 }
 function labToRgb(L: number, a: number, bb: number): [number, number, number] {
@@ -636,15 +729,20 @@ function labToRgb(L: number, a: number, bb: number): [number, number, number] {
     return t3 > 0.008856 ? t3 : (t - 16 / 116) / 7.787;
   };
   const x = 0.95047 * finv(fx);
-  const y = 1.00000 * finv(fy);
+  const y = 1.0 * finv(fy);
   const z = 1.08883 * finv(fz);
   const rl = x * 3.2404542 + y * -1.5371385 + z * -0.4985314;
-  const gl = x * -0.9692660 + y * 1.8760108 + z * 0.0415560;
+  const gl = x * -0.969266 + y * 1.8760108 + z * 0.041556;
   const bl = x * 0.0556434 + y * -0.2040259 + z * 1.0572252;
   return [linearToSrgb(rl), linearToSrgb(gl), linearToSrgb(bl)];
 }
 
-export function adjustLab(src: ImageData, lShift: number, aShift: number, bShift: number): ImageData {
+export function adjustLab(
+  src: ImageData,
+  lShift: number,
+  aShift: number,
+  bShift: number,
+): ImageData {
   const out = cloneImageData(src);
   const d = out.data;
   for (let i = 0; i < d.length; i += 4) {
@@ -653,7 +751,9 @@ export function adjustLab(src: ImageData, lShift: number, aShift: number, bShift
     A = Math.max(-128, Math.min(127, A + aShift));
     B = Math.max(-128, Math.min(127, B + bShift));
     const [r, g, b] = labToRgb(L, A, B);
-    d[i] = r; d[i + 1] = g; d[i + 2] = b;
+    d[i] = r;
+    d[i + 1] = g;
+    d[i + 2] = b;
   }
   return out;
 }
@@ -661,13 +761,13 @@ export function adjustLab(src: ImageData, lShift: number, aShift: number, bShift
 export function histogramEqualize(src: ImageData): ImageData {
   const out = cloneImageData(src);
   const d = out.data;
-  const hist = new Array<number>(256).fill(0);
+  const hist = Array.from({ length: 256 }, () => 0);
   const total = d.length / 4;
   for (let i = 0; i < d.length; i += 4) {
     const y = Math.round(luminance(d[i], d[i + 1], d[i + 2]));
     hist[Math.max(0, Math.min(255, y))]++;
   }
-  const cdf = new Array<number>(256).fill(0);
+  const cdf = Array.from({ length: 256 }, () => 0);
   cdf[0] = hist[0];
   for (let i = 1; i < 256; i++) cdf[i] = cdf[i - 1] + hist[i];
   const cdfMin = cdf.find((v) => v > 0) ?? 0;
@@ -678,9 +778,9 @@ export function histogramEqualize(src: ImageData): ImageData {
     const ny = map[y];
     const ratio = y === 0 ? 0 : ny / y;
     // preserve color roughly by scaling channels
-    d[i] = clamp(d[i] * (y === 0 ? (ny / 1) : ratio), 0, 255);
-    d[i + 1] = clamp(d[i + 1] * (y === 0 ? (ny / 1) : ratio), 0, 255);
-    d[i + 2] = clamp(d[i + 2] * (y === 0 ? (ny / 1) : ratio), 0, 255);
+    d[i] = clamp(d[i] * (y === 0 ? ny / 1 : ratio), 0, 255);
+    d[i + 1] = clamp(d[i + 1] * (y === 0 ? ny / 1 : ratio), 0, 255);
+    d[i + 2] = clamp(d[i + 2] * (y === 0 ? ny / 1 : ratio), 0, 255);
   }
   return out;
 }
@@ -689,22 +789,27 @@ export function drawHistogram(src: ImageData): ImageData {
   // Draw histogram overlay on a copy of image (simple luminance histogram)
   const out = cloneImageData(src);
   const d = out.data;
-  const hist = new Array<number>(256).fill(0);
+  const hist = Array.from({ length: 256 }, () => 0);
   for (let i = 0; i < d.length; i += 4) {
     const y = Math.max(0, Math.min(255, Math.round(luminance(d[i], d[i + 1], d[i + 2]))));
     hist[y]++;
   }
   const max = Math.max(1, ...hist);
-  const w = out.width, h = out.height;
+  const w = out.width,
+    h = out.height;
   const plotH = Math.max(40, Math.floor(h * 0.35));
   const plotW = Math.max(64, Math.floor(w * 0.6));
-  const originX = 10, originY = h - 10;
+  const originX = 10,
+    originY = h - 10;
   // background panel
   for (let y = originY - plotH; y <= originY; y++) {
     for (let x = originX; x <= originX + plotW; x++) {
       if (x < 0 || x >= w || y < 0 || y >= h) continue;
       const i = (y * w + x) * 4;
-      d[i] = d[i] * 0.25; d[i+1] = d[i+1] * 0.25; d[i+2] = d[i+2] * 0.25; d[i+3] = 220;
+      d[i] = d[i] * 0.25;
+      d[i + 1] = d[i + 1] * 0.25;
+      d[i + 2] = d[i + 2] * 0.25;
+      d[i + 3] = 220;
     }
   }
   for (let x = 0; x < 256; x++) {
@@ -714,20 +819,31 @@ export function drawHistogram(src: ImageData): ImageData {
       const yy = originY - y;
       if (yy < 0 || yy >= h || px < 0 || px >= w) continue;
       const i = (yy * w + px) * 4;
-      d[i] = 220; d[i+1] = 240; d[i+2] = 255; d[i+3] = 255;
+      d[i] = 220;
+      d[i + 1] = 240;
+      d[i + 2] = 255;
+      d[i + 3] = 255;
     }
   }
   return out;
 }
 
-
-export function falseColor(src: ImageData, rFrom: 'r'|'g'|'b', gFrom: 'r'|'g'|'b', bFrom: 'r'|'g'|'b'): ImageData {
+export function falseColor(
+  src: ImageData,
+  rFrom: 'r' | 'g' | 'b',
+  gFrom: 'r' | 'g' | 'b',
+  bFrom: 'r' | 'g' | 'b',
+): ImageData {
   const out = cloneImageData(src);
   const d = out.data;
-  const get = (i:number, ch:'r'|'g'|'b') => d[i + (ch==='r'?0:ch==='g'?1:2)];
-  for (let i=0;i<d.length;i+=4){
-    const rr=get(i,rFrom), gg=get(i,gFrom), bb=get(i,bFrom);
-    d[i]=rr; d[i+1]=gg; d[i+2]=bb;
+  const get = (i: number, ch: 'r' | 'g' | 'b') => d[i + (ch === 'r' ? 0 : ch === 'g' ? 1 : 2)];
+  for (let i = 0; i < d.length; i += 4) {
+    const rr = get(i, rFrom),
+      gg = get(i, gFrom),
+      bb = get(i, bFrom);
+    d[i] = rr;
+    d[i + 1] = gg;
+    d[i + 2] = bb;
   }
   return out;
 }

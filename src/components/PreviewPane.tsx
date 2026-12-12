@@ -31,31 +31,186 @@ function collectParams(workspace: any): Param[] {
   const params: Param[] = [];
   const blocks = workspace.getAllBlocks(false);
   for (const b of blocks) {
-    const n = (name: string, field: string, min=0, max=100, step=1) => params.push({ blockId:b.id, blockType:b.type, label:name, kind:'number', field, value:Number(b.getFieldValue(field)), min, max, step });
-    const s = (name: string, field: string, options:[string,string][]) => params.push({ blockId:b.id, blockType:b.type, label:name, kind:'select', field, value:String(b.getFieldValue(field)), options });
-    if (b.type === 'image_rgb') { n('RGB Red','R',0,200,1); n('RGB Green','G',0,200,1); n('RGB Blue','B',0,200,1); }
-    else if (b.type === 'image_brightness_contrast') { n('Brightness','BRIGHTNESS',-100,100,1); n('Contrast','CONTRAST',-100,100,1); }
-    else if (b.type === 'image_grayscale') { s('Grayscale method','METHOD',[['luminosity','luminosity'],['average','average'],['lightness','lightness']]); }
-    else if (b.type === 'image_hsv') { n('HSV Hue','H',-180,180,1); n('HSV Saturation %','S',0,200,1); n('HSV Value %','V',0,200,1); }
-    else if (b.type === 'image_lab') { n('LAB L','L',-100,100,1); n('LAB A','A',-128,128,1); n('LAB B','B',-128,128,1); }
-    else if (b.type === 'image_histogram') { s('Histogram','MODE',[['equalize','equalize'],['show','show']]); }
-    else if (b.type === 'image_threshold') { n('Threshold level','LEVEL',0,255,1); s('Threshold method','METHOD',[['binary','binary'],['otsu','otsu']]); }
-    else if (b.type === 'image_edge') { s('Edge kernel','KERNEL',[['sobel','sobel'],['prewitt','prewitt'],['laplacian','laplacian'],['canny','canny']]); n('Canny T1','T1',0,255,1); n('Canny T2','T2',0,255,1); }
-    else if (b.type === 'image_transparent') { n('Transparent level','LEVEL',0,255,1); s('Transparent mode','MODE',[['below','below'],['above','above']]); }
-    else if (b.type === 'image_false_color') { s('False R<-','R',[['R','r'],['G','g'],['B','b']]); s('False G<-','G',[['R','r'],['G','g'],['B','b']]); s('False B<-','B',[['R','r'],['G','g'],['B','b']]); }
-    else if (b.type === 'image_compare') { n('Compare split %','SPLIT',0,100,1); }
-    else if (b.type === 'image_profile') { n('Profile x1','X1',0,5000,1); n('Profile y1','Y1',0,5000,1); n('Profile x2','X2',0,5000,1); n('Profile y2','Y2',0,5000,1); }
-    else if (b.type === 'seg_chroma_key') { n('Chroma R','R',0,255,1); n('Chroma G','G',0,255,1); n('Chroma B','B',0,255,1); n('Chroma tol','TOL',0,100,1); }
-    else if (b.type === 'seg_color_mask') { s('Color mask','COLOR',[['green','green'],['red','red'],['blue','blue'],['yellow','yellow']]); n('Color tol','TOL',1,120,1); }
-    else if (b.type === 'seg_blur') { s('Blur type','TYPE',[['gaussian','gaussian'],['box','box']]); s('Blur size','SIZE',[['3','3'],['5','5'],['7','7']]); }
-    else if (b.type === 'seg_erode') { n('Erode iters','ITERS',1,5,1); s('Erode size','SIZE',[['3','3'],['5','5']]); }
-    else if (b.type === 'seg_dilate') { n('Dilate iters','ITERS',1,5,1); s('Dilate size','SIZE',[['3','3'],['5','5']]); }
-    else if (b.type === 'seg_morphology') { s('Morphology','OP',[['open','open'],['close','close']]); n('Morph iters','ITERS',1,5,1); s('Morph size','SIZE',[['3','3'],['5','5']]); }
-    else if (b.type === 'seg_remove_small') { n('Min area %','MIN',0,20,0.05); }
-    else if (b.type === 'seg_alpha') { s('Alpha mode','MODE',[['set','set'],['clear','clear']]); n('Alpha value','VAL',0,255,1); }
-    else if (b.type === 'display_measure') { s('Measure','MODE',[['distance','distance'],['angle','angle'],['circle','circle']]); n('x1','X1',0,10000,1); n('y1','Y1',0,10000,1); n('x2','X2',0,10000,1); n('y2','Y2',0,10000,1); n('x3','X3',0,10000,1); n('y3','Y3',0,10000,1); n('px/km','SCALE',0.0001,100000,0.1); }
-    else if (b.type === 'display_measure_objects') { s('Track A','A',[['picked point 1','__picked1__'],['picked point 2','__picked2__'],['any detected','any'],['person','person'],['car','car']]); s('Track B','B',[['picked point 1','__picked1__'],['picked point 2','__picked2__'],['any detected','any'],['person','person'],['car','car']]); n('px/km','SCALE',0.0001,100000,0.1); }
-    else if (b.type === 'sat_coords') { n('North','N',-90,90,0.0001); n('South','S',-90,90,0.0001); n('West','W',-180,180,0.0001); n('East','E',-180,180,0.0001); }
+    const n = (name: string, field: string, min = 0, max = 100, step = 1) =>
+      params.push({
+        blockId: b.id,
+        blockType: b.type,
+        label: name,
+        kind: 'number',
+        field,
+        value: Number(b.getFieldValue(field)),
+        min,
+        max,
+        step,
+      });
+    const s = (name: string, field: string, options: [string, string][]) =>
+      params.push({
+        blockId: b.id,
+        blockType: b.type,
+        label: name,
+        kind: 'select',
+        field,
+        value: String(b.getFieldValue(field)),
+        options,
+      });
+    if (b.type === 'image_rgb') {
+      n('RGB Red', 'R', 0, 200, 1);
+      n('RGB Green', 'G', 0, 200, 1);
+      n('RGB Blue', 'B', 0, 200, 1);
+    } else if (b.type === 'image_brightness_contrast') {
+      n('Brightness', 'BRIGHTNESS', -100, 100, 1);
+      n('Contrast', 'CONTRAST', -100, 100, 1);
+    } else if (b.type === 'image_grayscale') {
+      s('Grayscale method', 'METHOD', [
+        ['luminosity', 'luminosity'],
+        ['average', 'average'],
+        ['lightness', 'lightness'],
+      ]);
+    } else if (b.type === 'image_hsv') {
+      n('HSV Hue', 'H', -180, 180, 1);
+      n('HSV Saturation %', 'S', 0, 200, 1);
+      n('HSV Value %', 'V', 0, 200, 1);
+    } else if (b.type === 'image_lab') {
+      n('LAB L', 'L', -100, 100, 1);
+      n('LAB A', 'A', -128, 128, 1);
+      n('LAB B', 'B', -128, 128, 1);
+    } else if (b.type === 'image_histogram') {
+      s('Histogram', 'MODE', [
+        ['equalize', 'equalize'],
+        ['show', 'show'],
+      ]);
+    } else if (b.type === 'image_threshold') {
+      n('Threshold level', 'LEVEL', 0, 255, 1);
+      s('Threshold method', 'METHOD', [
+        ['binary', 'binary'],
+        ['otsu', 'otsu'],
+      ]);
+    } else if (b.type === 'image_edge') {
+      s('Edge kernel', 'KERNEL', [
+        ['sobel', 'sobel'],
+        ['prewitt', 'prewitt'],
+        ['laplacian', 'laplacian'],
+        ['canny', 'canny'],
+      ]);
+      n('Canny T1', 'T1', 0, 255, 1);
+      n('Canny T2', 'T2', 0, 255, 1);
+    } else if (b.type === 'image_transparent') {
+      n('Transparent level', 'LEVEL', 0, 255, 1);
+      s('Transparent mode', 'MODE', [
+        ['below', 'below'],
+        ['above', 'above'],
+      ]);
+    } else if (b.type === 'image_false_color') {
+      s('False R<-', 'R', [
+        ['R', 'r'],
+        ['G', 'g'],
+        ['B', 'b'],
+      ]);
+      s('False G<-', 'G', [
+        ['R', 'r'],
+        ['G', 'g'],
+        ['B', 'b'],
+      ]);
+      s('False B<-', 'B', [
+        ['R', 'r'],
+        ['G', 'g'],
+        ['B', 'b'],
+      ]);
+    } else if (b.type === 'image_compare') {
+      n('Compare split %', 'SPLIT', 0, 100, 1);
+    } else if (b.type === 'image_profile') {
+      n('Profile x1', 'X1', 0, 5000, 1);
+      n('Profile y1', 'Y1', 0, 5000, 1);
+      n('Profile x2', 'X2', 0, 5000, 1);
+      n('Profile y2', 'Y2', 0, 5000, 1);
+    } else if (b.type === 'seg_chroma_key') {
+      n('Chroma R', 'R', 0, 255, 1);
+      n('Chroma G', 'G', 0, 255, 1);
+      n('Chroma B', 'B', 0, 255, 1);
+      n('Chroma tol', 'TOL', 0, 100, 1);
+    } else if (b.type === 'seg_color_mask') {
+      s('Color mask', 'COLOR', [
+        ['green', 'green'],
+        ['red', 'red'],
+        ['blue', 'blue'],
+        ['yellow', 'yellow'],
+      ]);
+      n('Color tol', 'TOL', 1, 120, 1);
+    } else if (b.type === 'seg_blur') {
+      s('Blur type', 'TYPE', [
+        ['gaussian', 'gaussian'],
+        ['box', 'box'],
+      ]);
+      s('Blur size', 'SIZE', [
+        ['3', '3'],
+        ['5', '5'],
+        ['7', '7'],
+      ]);
+    } else if (b.type === 'seg_erode') {
+      n('Erode iters', 'ITERS', 1, 5, 1);
+      s('Erode size', 'SIZE', [
+        ['3', '3'],
+        ['5', '5'],
+      ]);
+    } else if (b.type === 'seg_dilate') {
+      n('Dilate iters', 'ITERS', 1, 5, 1);
+      s('Dilate size', 'SIZE', [
+        ['3', '3'],
+        ['5', '5'],
+      ]);
+    } else if (b.type === 'seg_morphology') {
+      s('Morphology', 'OP', [
+        ['open', 'open'],
+        ['close', 'close'],
+      ]);
+      n('Morph iters', 'ITERS', 1, 5, 1);
+      s('Morph size', 'SIZE', [
+        ['3', '3'],
+        ['5', '5'],
+      ]);
+    } else if (b.type === 'seg_remove_small') {
+      n('Min area %', 'MIN', 0, 20, 0.05);
+    } else if (b.type === 'seg_alpha') {
+      s('Alpha mode', 'MODE', [
+        ['set', 'set'],
+        ['clear', 'clear'],
+      ]);
+      n('Alpha value', 'VAL', 0, 255, 1);
+    } else if (b.type === 'display_measure') {
+      s('Measure', 'MODE', [
+        ['distance', 'distance'],
+        ['angle', 'angle'],
+        ['circle', 'circle'],
+      ]);
+      n('x1', 'X1', 0, 10000, 1);
+      n('y1', 'Y1', 0, 10000, 1);
+      n('x2', 'X2', 0, 10000, 1);
+      n('y2', 'Y2', 0, 10000, 1);
+      n('x3', 'X3', 0, 10000, 1);
+      n('y3', 'Y3', 0, 10000, 1);
+      n('px/km', 'SCALE', 0.0001, 100000, 0.1);
+    } else if (b.type === 'display_measure_objects') {
+      s('Track A', 'A', [
+        ['picked point 1', '__picked1__'],
+        ['picked point 2', '__picked2__'],
+        ['any detected', 'any'],
+        ['person', 'person'],
+        ['car', 'car'],
+      ]);
+      s('Track B', 'B', [
+        ['picked point 1', '__picked1__'],
+        ['picked point 2', '__picked2__'],
+        ['any detected', 'any'],
+        ['person', 'person'],
+        ['car', 'car'],
+      ]);
+      n('px/km', 'SCALE', 0.0001, 100000, 0.1);
+    } else if (b.type === 'sat_coords') {
+      n('North', 'N', -90, 90, 0.0001);
+      n('South', 'S', -90, 90, 0.0001);
+      n('West', 'W', -180, 180, 0.0001);
+      n('East', 'E', -180, 180, 0.0001);
+    }
   }
   return params;
 }
@@ -65,7 +220,12 @@ export function PreviewPane() {
   useSyncExternalStore(mapState.subscribe, mapState.getVersion);
   const wrapRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
-  const fitRef = useRef<{ dx: number; dy: number; dw: number; dh: number }>({ dx: 0, dy: 0, dw: 0, dh: 0 });
+  const fitRef = useRef<{ dx: number; dy: number; dw: number; dh: number }>({
+    dx: 0,
+    dy: 0,
+    dw: 0,
+    dh: 0,
+  });
   const [size, setSize] = useState({ w: 0, h: 0 });
   const [hover, setHover] = useState<HoverInfo | null>(null);
   const [fullscreen, setFullscreen] = useState(false);
@@ -202,64 +362,106 @@ export function PreviewPane() {
     if (stage.displayText) drawDisplayText(ctx, stage.displayText, dx, dy, dw, dh);
   }, [version, size]);
 
-  const getStagePoint = (event: { clientX:number; clientY:number }) => {
+  const getStagePoint = (event: { clientX: number; clientY: number }) => {
     if (!stage.hasImage) return null;
-    const canvas = canvasRef.current; if (!canvas) return null;
+    const canvas = canvasRef.current;
+    if (!canvas) return null;
     const rect = canvas.getBoundingClientRect();
-    const x = event.clientX - rect.left; const y = event.clientY - rect.top;
+    const x = event.clientX - rect.left;
+    const y = event.clientY - rect.top;
     const { dx, dy, dw, dh } = fitRef.current;
     if (dw <= 0 || x < dx || x > dx + dw || y < dy || y > dy + dh) return null;
     const sx = Math.min(stage.width - 1, Math.max(0, Math.floor(((x - dx) / dw) * stage.width)));
     const sy = Math.min(stage.height - 1, Math.max(0, Math.floor(((y - dy) / dh) * stage.height)));
-    return { sx, sy, cx:x, cy:y };
+    return { sx, sy, cx: x, cy: y };
   };
 
   const handlePointer = (event: React.PointerEvent<HTMLCanvasElement>) => {
     const p = getStagePoint(event);
-    if (!p) { setHover(null); return; }
+    if (!p) {
+      setHover(null);
+      return;
+    }
     const pixel = stage.getPixel(p.sx, p.sy);
-    if (!pixel) { setHover(null); return; }
-    setHover({ x: p.sx, y: p.sy, r: pixel.r, g: pixel.g, b: pixel.b, a: pixel.a, cx: p.cx, cy: p.cy });
+    if (!pixel) {
+      setHover(null);
+      return;
+    }
+    setHover({
+      x: p.sx,
+      y: p.sy,
+      r: pixel.r,
+      g: pixel.g,
+      b: pixel.b,
+      a: pixel.a,
+      cx: p.cx,
+      cy: p.cy,
+    });
   };
 
   const handlePick = (event: React.MouseEvent<HTMLCanvasElement>) => {
     if (pickTarget === 'none' || !workspace) return;
-    const p = getStagePoint(event); if (!p) return;
+    const p = getStagePoint(event);
+    if (!p) return;
     const blocks = workspace.getAllBlocks(false);
-    const measure = [...blocks].reverse().find((b:any)=>b.type==='display_measure');
-    const profile = [...blocks].reverse().find((b:any)=>b.type==='image_profile');
-    const setPair = (block:any, xField:string, yField:string) => {
+    const measure = [...blocks].reverse().find((b: any) => b.type === 'display_measure');
+    const profile = [...blocks].reverse().find((b: any) => b.type === 'image_profile');
+    const setPair = (block: any, xField: string, yField: string) => {
       if (!block) return;
-      block.setFieldValue(p.sx, xField); block.setFieldValue(p.sy, yField);
-      setParams(collectParams(workspace)); rerun();
+      block.setFieldValue(p.sx, xField);
+      block.setFieldValue(p.sy, yField);
+      setParams(collectParams(workspace));
+      rerun();
     };
-    if (pickTarget==='x1y1' && measure) setPair(measure,'X1','Y1');
-    if (pickTarget==='x2y2' && measure) setPair(measure,'X2','Y2');
-    if (pickTarget==='x3y3' && measure) setPair(measure,'X3','Y3');
-    if (pickTarget==='px1y1' && profile) setPair(profile,'X1','Y1');
-    if (pickTarget==='px2y2' && profile) setPair(profile,'X2','Y2');
+    if (pickTarget === 'x1y1' && measure) setPair(measure, 'X1', 'Y1');
+    if (pickTarget === 'x2y2' && measure) setPair(measure, 'X2', 'Y2');
+    if (pickTarget === 'x3y3' && measure) setPair(measure, 'X3', 'Y3');
+    if (pickTarget === 'px1y1' && profile) setPair(profile, 'X1', 'Y1');
+    if (pickTarget === 'px2y2' && profile) setPair(profile, 'X2', 'Y2');
 
-    if (pickTarget==='track1' || pickTarget==='track2') {
-      const which = pickTarget==='track1' ? 1 : 2;
+    if (pickTarget === 'track1' || pickTarget === 'track2') {
+      const which = pickTarget === 'track1' ? 1 : 2;
       // snap to nearest detected object center if available
       const dets = detectorState.getResults();
-      let best:any = null;
+      let best: any = null;
       for (const d of dets) {
-        const cx=d.x+d.width/2, cy=d.y+d.height/2; const dist=Math.hypot(cx-p.sx, cy-p.sy);
-        if (!best || dist < best.dist) best = {x:cx,y:cy,label:d.label,dist};
+        const cx = d.x + d.width / 2,
+          cy = d.y + d.height / 2;
+        const dist = Math.hypot(cx - p.sx, cy - p.sy);
+        if (!best || dist < best.dist) best = { x: cx, y: cy, label: d.label, dist };
       }
       const frame = stage.frame;
-      const color = frame ? (()=>{ const i=((Math.round(p.sy)*frame.width)+Math.round(p.sx))*4; const dd=frame.data; return {r:dd[i],g:dd[i+1],b:dd[i+2]}; })() : undefined;
-      const pt = (best && best.dist < 80) ? {x:best.x,y:best.y,label:best.label,color} : {x:p.sx,y:p.sy,label:'point',color};
-      trackerState.setPoint(which as 1|2, pt);
+      const color = frame
+        ? (() => {
+            const i = (Math.round(p.sy) * frame.width + Math.round(p.sx)) * 4;
+            const dd = frame.data;
+            return { r: dd[i], g: dd[i + 1], b: dd[i + 2] };
+          })()
+        : undefined;
+      const pt =
+        best && best.dist < 80
+          ? { x: best.x, y: best.y, label: best.label, color }
+          : { x: p.sx, y: p.sy, label: 'point', color };
+      trackerState.setPoint(which as 1 | 2, pt);
       // also sync into measure block if present (so manual measure follows picked start)
       if (measure) {
-        if (which===1) { measure.setFieldValue(Math.round(pt.x),'X1'); measure.setFieldValue(Math.round(pt.y),'Y1'); }
-        if (which===2) { measure.setFieldValue(Math.round(pt.x),'X2'); measure.setFieldValue(Math.round(pt.y),'Y2'); }
+        if (which === 1) {
+          measure.setFieldValue(Math.round(pt.x), 'X1');
+          measure.setFieldValue(Math.round(pt.y), 'Y1');
+        }
+        if (which === 2) {
+          measure.setFieldValue(Math.round(pt.x), 'X2');
+          measure.setFieldValue(Math.round(pt.y), 'Y2');
+        }
         setParams(collectParams(workspace));
       }
       // Don't rerun: live video/camera loop will pick up trackerState; static image can be rerun manually.
-      useLab.getState().addLog(`Picked track point ${which}: (${Math.round(pt.x)}, ${Math.round(pt.y)})${pt.label ? ` ${pt.label}` : ''}`, 'info');
+      useLab
+        .getState()
+        .addLog(
+          `Picked track point ${which}: (${Math.round(pt.x)}, ${Math.round(pt.y)})${pt.label ? ` ${pt.label}` : ''}`,
+          'info',
+        );
       return;
     }
   };
@@ -267,6 +469,11 @@ export function PreviewPane() {
   const openFullscreen = () => {
     setParams(collectParams(workspace));
     setFullscreen(true);
+  };
+
+  const closeFullscreen = () => {
+    setFullscreen(false);
+    setContextMenu(null);
   };
 
   const rerun = () => {
@@ -291,12 +498,11 @@ export function PreviewPane() {
     rerun();
   };
 
-  // Close the right-click menu on outside click / Escape, and reset it when fullscreen closes.
+  // Close the right-click menu on outside click / Escape while fullscreen is open.
+  // (Closing fullscreen resets the menu in closeFullscreen instead — setState in
+  // an effect just to clear state on prop change causes an extra render pass.)
   useEffect(() => {
-    if (!fullscreen) {
-      setContextMenu(null);
-      return;
-    }
+    if (!fullscreen) return;
     const onPointerDown = (event: PointerEvent) => {
       if (menuRef.current?.contains(event.target as Node)) return;
       setContextMenu(null);
@@ -308,6 +514,7 @@ export function PreviewPane() {
         return;
       }
       setFullscreen(false);
+      setContextMenu(null);
     };
     window.addEventListener('pointerdown', onPointerDown);
     window.addEventListener('keydown', onKey);
@@ -339,7 +546,7 @@ export function PreviewPane() {
               onPointerMove={handlePointer}
               onPointerLeave={() => setHover(null)}
               onClick={handlePick}
-              style={{ cursor: pickTarget==='none' ? 'default' : 'crosshair' }}
+              style={{ cursor: pickTarget === 'none' ? 'default' : 'crosshair' }}
             />
             {hover && (
               <span
@@ -355,9 +562,26 @@ export function PreviewPane() {
 
       <RunControls onFullW={openFullscreen} onPairM={() => setPairOpen(true)} />
       <PixelInspector hover={hover} />
-      <div style={{margin:'8px 0',padding:'8px 10px',border:'1px solid #ddd',borderRadius:10,background:'#fff',display:'flex',gap:8,flexWrap:'wrap',alignItems:'center'}}>
-        <span style={{fontWeight:700,fontSize:12}}>Pick on image:</span>
-        <select value={pickTarget} onChange={e=>setPickTarget(e.target.value)} style={{fontSize:12}}>
+      <div
+        style={{
+          margin: '8px 0',
+          padding: '8px 10px',
+          border: '1px solid #ddd',
+          borderRadius: 10,
+          background: '#fff',
+          display: 'flex',
+          gap: 8,
+          flexWrap: 'wrap',
+          alignItems: 'center',
+        }}
+      >
+        <span style={{ fontWeight: 700, fontSize: 12 }}>Pick on image:</span>
+        <select
+          aria-label="Pick on image mode"
+          value={pickTarget}
+          onChange={(e) => setPickTarget(e.target.value)}
+          style={{ fontSize: 12 }}
+        >
           <option value="none">Off</option>
           <option value="track1">Track point/object 1 (video follows)</option>
           <option value="track2">Track point/object 2 (video follows)</option>
@@ -367,19 +591,60 @@ export function PreviewPane() {
           <option value="px1y1">Profile x1,y1</option>
           <option value="px2y2">Profile x2,y2</option>
         </select>
-        <span style={{fontSize:11,color:'#666'}}>Select mode then click image/video. Track mode follows moving object in video.</span>
+        <span style={{ fontSize: 11, color: '#666' }}>
+          Select mode then click image/video. Track mode follows moving object in video.
+        </span>
       </div>
       {params.length > 0 && (
-        <div style={{margin:'8px 0',padding:'8px 10px',border:'1px solid #ddd',borderRadius:10,background:'#fff'}}>
-          <div style={{fontWeight:700,fontSize:12,marginBottom:6}}>Block options (change to see effect)</div>
-          <div style={{maxHeight:180,overflow:'auto',display:'grid',gap:6}}>
-            {params.map((p,i) => (
-              <label key={i} style={{display:'grid',gridTemplateColumns:'140px 1fr auto',gap:8,alignItems:'center',fontSize:12}}>
+        <div
+          style={{
+            margin: '8px 0',
+            padding: '8px 10px',
+            border: '1px solid #ddd',
+            borderRadius: 10,
+            background: '#fff',
+          }}
+        >
+          <div style={{ fontWeight: 700, fontSize: 12, marginBottom: 6 }}>
+            Block options (change to see effect)
+          </div>
+          <div style={{ maxHeight: 180, overflow: 'auto', display: 'grid', gap: 6 }}>
+            {params.map((p, i) => (
+              <label
+                key={i}
+                style={{
+                  display: 'grid',
+                  gridTemplateColumns: '140px 1fr auto',
+                  gap: 8,
+                  alignItems: 'center',
+                  fontSize: 12,
+                }}
+              >
                 <span>{p.label}</span>
-                {p.kind==='number'
-                  ? <input type="range" min={p.min} max={p.max} step={p.step} value={p.value as number} onChange={(e)=>updateParam(p, Number(e.target.value))} />
-                  : <select value={p.value as string} onChange={(e)=>updateParam(p, e.target.value)}>{p.options?.map(([label,val])=><option key={val} value={val}>{label}</option>)}</select>}
-                {p.kind==='number' && <span style={{minWidth:36,textAlign:'right'}}>{p.value}</span>}
+                {p.kind === 'number' ? (
+                  <input
+                    type="range"
+                    min={p.min}
+                    max={p.max}
+                    step={p.step}
+                    value={p.value as number}
+                    onChange={(e) => updateParam(p, Number(e.target.value))}
+                  />
+                ) : (
+                  <select
+                    value={p.value as string}
+                    onChange={(e) => updateParam(p, e.target.value)}
+                  >
+                    {p.options?.map(([label, val]) => (
+                      <option key={val} value={val}>
+                        {label}
+                      </option>
+                    ))}
+                  </select>
+                )}
+                {p.kind === 'number' && (
+                  <span style={{ minWidth: 36, textAlign: 'right' }}>{p.value}</span>
+                )}
               </label>
             ))}
           </div>
@@ -389,12 +654,20 @@ export function PreviewPane() {
       <PairDialog open={pairOpen} onClose={() => setPairOpen(false)} />
 
       {fullscreen && (
-        <div className="fullscreen-overlay" onClick={() => setFullscreen(false)}>
+        // Backdrop click just dismisses fullscreen; keyboard users have Escape and the
+        // Close button, so no key handler is attached to the backdrop itself.
+        <div
+          role="presentation"
+          className="fullscreen-overlay"
+          onClick={(event) => {
+            if (event.target === event.currentTarget) closeFullscreen();
+          }}
+        >
           {contextMenu && !mapActive && (
             <div
               ref={menuRef}
               role="menu"
-              onClick={(event) => event.stopPropagation()}
+              tabIndex={-1}
               style={{
                 position: 'fixed',
                 left: contextMenu.x,
@@ -435,17 +708,11 @@ export function PreviewPane() {
           <button
             type="button"
             className={`fullscreen-close ${mapActive ? 'map-active' : ''}`}
-            onClick={(e) => {
-              e.stopPropagation();
-              setFullscreen(false);
-            }}
+            onClick={closeFullscreen}
           >
             ✕ Close
           </button>
-          <div
-            className={`fullscreen-body ${mapActive ? 'map-mode' : ''}`}
-            onClick={(e) => e.stopPropagation()}
-          >
+          <div className={`fullscreen-body ${mapActive ? 'map-mode' : ''}`}>
             {mapActive ? (
               <>
                 <div className="fullscreen-map-wrap">
@@ -479,76 +746,76 @@ export function PreviewPane() {
               </>
             ) : (
               <>
-            <div className="fullscreen-canvas-wrap">
-              <span
-                style={{
-                  display: 'block',
-                  marginBottom: 6,
-                  font: `700 10px ${UI_FONT}`,
-                  letterSpacing: '.12em',
-                  color: '#8A8577',
-                }}
-              >
-                ORIGINAL
-              </span>
-              <canvas
-                className="fullscreen-canvas"
-                ref={(c) => drawFullscreen(c, stage.sourceCanvas, false)}
-              />
-            </div>
-            <div className="fullscreen-canvas-wrap">
-              <span
-                style={{
-                  display: 'block',
-                  marginBottom: 6,
-                  font: `700 10px ${UI_FONT}`,
-                  letterSpacing: '.12em',
-                  color: '#8A8577',
-                }}
-              >
-                PROCESSED
-              </span>
-              <canvas
-                className="fullscreen-canvas"
-                onContextMenu={(event) => {
-                  event.preventDefault();
-                  setContextMenu({ x: event.clientX, y: event.clientY });
-                }}
-                ref={(c) => drawFullscreen(c, stage.frameCanvas, true)}
-              />
-            </div>
-            {params.length > 0 && (
-              <div className="fullscreen-side">
-                <h3>Adjust &amp; preview live</h3>
-                {params.map((p, i) => (
-                  <div className="fs-param" key={i}>
-                    <label>{p.label}</label>
-                    {p.kind === 'number' ? (
-                      <input
-                        type="range"
-                        min={p.min}
-                        max={p.max}
-                        step={p.step}
-                        value={p.value as number}
-                        onChange={(e) => updateParam(p, Number(e.target.value))}
-                      />
-                    ) : (
-                      <select
-                        value={p.value as string}
-                        onChange={(e) => updateParam(p, e.target.value)}
-                      >
-                        {p.options?.map(([label, val]) => (
-                          <option key={val} value={val}>
-                            {label}
-                          </option>
-                        ))}
-                      </select>
-                    )}
-                    {p.kind === 'number' && <span className="fs-val">{p.value}</span>}
+                <div className="fullscreen-canvas-wrap">
+                  <span
+                    style={{
+                      display: 'block',
+                      marginBottom: 6,
+                      font: `700 10px ${UI_FONT}`,
+                      letterSpacing: '.12em',
+                      color: '#8A8577',
+                    }}
+                  >
+                    ORIGINAL
+                  </span>
+                  <canvas
+                    className="fullscreen-canvas"
+                    ref={(c) => drawFullscreen(c, stage.sourceCanvas, false)}
+                  />
+                </div>
+                <div className="fullscreen-canvas-wrap">
+                  <span
+                    style={{
+                      display: 'block',
+                      marginBottom: 6,
+                      font: `700 10px ${UI_FONT}`,
+                      letterSpacing: '.12em',
+                      color: '#8A8577',
+                    }}
+                  >
+                    PROCESSED
+                  </span>
+                  <canvas
+                    className="fullscreen-canvas"
+                    onContextMenu={(event) => {
+                      event.preventDefault();
+                      setContextMenu({ x: event.clientX, y: event.clientY });
+                    }}
+                    ref={(c) => drawFullscreen(c, stage.frameCanvas, true)}
+                  />
+                </div>
+                {params.length > 0 && (
+                  <div className="fullscreen-side">
+                    <h3>Adjust &amp; preview live</h3>
+                    {params.map((p, i) => (
+                      <div className="fs-param" key={i}>
+                        <label>{p.label}</label>
+                        {p.kind === 'number' ? (
+                          <input
+                            type="range"
+                            min={p.min}
+                            max={p.max}
+                            step={p.step}
+                            value={p.value as number}
+                            onChange={(e) => updateParam(p, Number(e.target.value))}
+                          />
+                        ) : (
+                          <select
+                            value={p.value as string}
+                            onChange={(e) => updateParam(p, e.target.value)}
+                          >
+                            {p.options?.map(([label, val]) => (
+                              <option key={val} value={val}>
+                                {label}
+                              </option>
+                            ))}
+                          </select>
+                        )}
+                        {p.kind === 'number' && <span className="fs-val">{p.value}</span>}
+                      </div>
+                    ))}
                   </div>
-                ))}
-              </div>
-            )}
+                )}
               </>
             )}
           </div>

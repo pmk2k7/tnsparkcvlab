@@ -5,13 +5,7 @@ import { useLab } from '../lib/store';
 import { runOnPhone, stopPhone, usePair } from '../lib/pairing';
 import { serialize } from '../lib/project';
 
-export function RunControls({
-  onFullW,
-  onPairM,
-}: {
-  onFullW?: () => void;
-  onPairM?: () => void;
-}) {
+export function RunControls({ onFullW, onPairM }: { onFullW?: () => void; onPairM?: () => void }) {
   const workspace = useLab((s) => s.workspace);
   const running = useLab((s) => s.running);
   const pairStatus = usePair((s) => s.status);
@@ -50,12 +44,7 @@ export function RunControls({
         </span>
         Run
       </button>
-      <button
-        type="button"
-        className="btn stop"
-        onClick={handleStop}
-        disabled={!running}
-      >
+      <button type="button" className="btn stop" onClick={handleStop} disabled={!running}>
         <span className="glyph" aria-hidden="true">
           ■
         </span>

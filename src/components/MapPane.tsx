@@ -86,7 +86,10 @@ export function MapPane({
 
     const syncBounds = () => {
       const b = map.getBounds();
-      mapState.setBounds([[b.getSouth(), b.getWest()], [b.getNorth(), b.getEast()]]);
+      mapState.setBounds([
+        [b.getSouth(), b.getWest()],
+        [b.getNorth(), b.getEast()],
+      ]);
     };
     map.on('moveend zoomend', syncBounds);
     syncBounds();
@@ -186,10 +189,7 @@ export function MapPane({
 
     const time = mapState.forecast?.hourly.time[patch.hour] ?? `hour ${patch.hour}`;
     const size = map.getSize();
-    const radius = Math.min(
-      Math.max(24, Math.min(size.x, size.y) * 0.24),
-      24 + patch.cover * 0.5,
-    );
+    const radius = Math.min(Math.max(24, Math.min(size.x, size.y) * 0.24), 24 + patch.cover * 0.5);
     L.marker(L.latLng(mapState.lat, mapState.lon), {
       icon: cloudIcon(radius / (CLOUD_BASE * 0.4), cloudOpacity(patch.cover)),
     })
@@ -370,8 +370,6 @@ export function MapPane({
     return () => cancelAnimationFrame(raf);
   }, [version, isOriginal]);
 
-
-
   useEffect(() => {
     const map = mapRef.current;
     const group = cloudPathRef.current;
@@ -385,9 +383,13 @@ export function MapPane({
     if (!path || !path.points.length) return;
 
     const sourceColor = path.source === 'observed' ? '#16A34A' : '#0284C7';
-    const sourceLabel = path.source === 'observed' ? 'Observed satellite motion' : 'Forecast wind (700 hPa/10 m)';
+    const sourceLabel =
+      path.source === 'observed' ? 'Observed satellite motion' : 'Forecast wind (700 hPa/10 m)';
     const start: L.LatLngExpression = [mapState.lat, mapState.lon];
-    const latlngs: L.LatLngExpression[] = [start, ...path.points.map((p) => [p.lat, p.lon] as L.LatLngExpression)];
+    const latlngs: L.LatLngExpression[] = [
+      start,
+      ...path.points.map((p) => [p.lat, p.lon] as L.LatLngExpression),
+    ];
 
     L.polyline(latlngs, {
       color: '#FFFFFF',
@@ -493,10 +495,7 @@ export function MapPane({
       return;
     }
 
-    const index = Math.min(
-      set.frames.length - 1,
-      Math.max(0, mapState.satelliteFrame),
-    );
+    const index = Math.min(set.frames.length - 1, Math.max(0, mapState.satelliteFrame));
     const frame = set.frames[index];
     if (!frame) return;
 
@@ -529,9 +528,7 @@ export function MapPane({
       satelliteRef.current = group;
     } else {
       satelliteImageRef.current?.setUrl(frame.dataUrl);
-      satelliteImageRef.current?.setBounds(
-        L.latLngBounds(set.bounds as L.LatLngBoundsLiteral),
-      );
+      satelliteImageRef.current?.setBounds(L.latLngBounds(set.bounds as L.LatLngBoundsLiteral));
       satelliteTagRef.current?.setLatLng(centre);
       satelliteTagRef.current?.setIcon(
         L.divIcon({
@@ -600,12 +597,15 @@ export function MapPane({
             </div>
           ) : null}
           <div className="cloud-path-card-row">
-            {bearingLabel(path.bearing)} {Math.round(path.bearing)}° · {path.speedKmh.toFixed(1)} km/h
+            {bearingLabel(path.bearing)} {Math.round(path.bearing)}° · {path.speedKmh.toFixed(1)}{' '}
+            km/h
           </div>
           <div className="cloud-path-card-points">
             {path.points.map((p) => (
               <div key={p.timeLabel} className="cloud-path-card-point">
-                <span>{p.timeLabel} · {p.eta}</span>
+                <span>
+                  {p.timeLabel} · {p.eta}
+                </span>
                 <span>{p.distanceKm} km</span>
               </div>
             ))}

@@ -280,8 +280,7 @@ function backgroundMask(
   const mask = new Uint8Array(total);
   let background = 0;
   for (let i = 0; i < total; i += 1) {
-    const distance =
-      Math.abs(r[i] - br) + Math.abs(g[i] - bg) + Math.abs(b[i] - bb);
+    const distance = Math.abs(r[i] - br) + Math.abs(g[i] - bg) + Math.abs(b[i] - bb);
     if (distance < 55) {
       mask[i] = 1;
       background += 1;
@@ -335,8 +334,7 @@ function leafFromBackground(
 
   const background = new Uint8Array(total);
   for (let i = 0; i < total; i += 1) {
-    const distance =
-      Math.abs(r[i] - br) + Math.abs(g[i] - bg) + Math.abs(b[i] - bb);
+    const distance = Math.abs(r[i] - br) + Math.abs(g[i] - bg) + Math.abs(b[i] - bb);
     if (distance < 70) background[i] = 1;
   }
 
@@ -598,10 +596,7 @@ export function findSpots(source: ImageData, minAreaPercent = 0.3): SpotResult {
     if (fill < 0.2) continue;
     if (Math.max(boxWidth, boxHeight) / Math.min(boxWidth, boxHeight) > 8) continue;
     const touchesBorder =
-      comp.minX <= 1 ||
-      comp.minY <= 1 ||
-      comp.maxX >= width - 2 ||
-      comp.maxY >= height - 2;
+      comp.minX <= 1 || comp.minY <= 1 || comp.maxX >= width - 2 || comp.maxY >= height - 2;
     if (touchesBorder) continue;
     const pad = 1;
     const left = Math.max(0, comp.minX - pad);
@@ -771,11 +766,7 @@ function findTonalRegions(
  * One entry point for the `find regions` block: coloured spots keep the leaf
  * pipeline, while dark / bright regions work on any picture.
  */
-export function findRegions(
-  source: ImageData,
-  mode: RegionMode,
-  minAreaPercent = 0.3,
-): SpotResult {
+export function findRegions(source: ImageData, mode: RegionMode, minAreaPercent = 0.3): SpotResult {
   if (mode === 'dark' || mode === 'bright') {
     return findTonalRegions(source, mode, minAreaPercent);
   }
@@ -808,7 +799,11 @@ export function drawSpots(canvas: HTMLCanvasElement, spots: Spot[], caption = 'r
     context.fillStyle = 'rgba(15, 23, 42, 0.78)';
     context.fillRect(spot.x, top, textWidth + Math.round(10 * scale), boxHeight);
     context.fillStyle = '#FDBA74';
-    context.fillText(label, spot.x + Math.round(5 * scale), top + boxHeight - Math.round(3 * scale));
+    context.fillText(
+      label,
+      spot.x + Math.round(5 * scale),
+      top + boxHeight - Math.round(3 * scale),
+    );
   });
 
   context.restore();

@@ -1,15 +1,17 @@
 import { useEffect, useRef } from 'react';
 import * as Blockly from 'blockly';
 import { milkTheme, CATEGORY_COLORS } from '../lib/theme';
-import {
-  toolbox,
-  DISPLAY_CATEGORY_CALLBACK,
-  displayFlyoutItems,
-} from '../lib/toolbox';
+import { toolbox, DISPLAY_CATEGORY_CALLBACK, displayFlyoutItems } from '../lib/toolbox';
 import { refreshMediaFields, refreshModelFields } from '../lib/blocks';
 import { loadGallerySamples, onSamplesChanged } from '../lib/samples';
 import { loadModelGallery, onModelsChanged } from '../lib/models';
-import { applyProject, readLocal, readShareFromLocation, saveLocal, serialize } from '../lib/project';
+import {
+  applyProject,
+  readLocal,
+  readShareFromLocation,
+  saveLocal,
+  serialize,
+} from '../lib/project';
 import { queueProject } from '../lib/pairing';
 import { useLab } from '../lib/store';
 
@@ -54,6 +56,12 @@ function revealWorkspace(workspace: Blockly.WorkspaceSvg) {
   }
 }
 
+/** Drop the decorative ARIA attributes Blockly paints on connection paths. */
+function clearRole(element: Element) {
+  element.removeAttribute('role');
+  element.removeAttribute('aria-roledescription');
+}
+
 export function WorkspacePane() {
   const hostRef = useRef<HTMLDivElement>(null);
 
@@ -80,6 +88,22 @@ export function WorkspacePane() {
       sounds: false,
       horizontalLayout: false,
     });
+
+    // Blockly measures text on a canvas it appends to <body>, created lazily
+    // on the first render pass. It carries no content, so mark it hidden for
+    // assistive tech (axe: region) whenever it appears.
+    const hideComputeCanvas = (node: Node) => {
+      if (!(node instanceof Element)) return;
+      if (node.matches('canvas.blocklyComputeCanvas')) node.setAttribute('aria-hidden', 'true');
+      node
+        .querySelectorAll('canvas.blocklyComputeCanvas')
+        .forEach((canvas) => canvas.setAttribute('aria-hidden', 'true'));
+    };
+    hideComputeCanvas(document.body);
+    const canvasObserver = new MutationObserver((mutations) => {
+      for (const mutation of mutations) mutation.addedNodes.forEach(hideComputeCanvas);
+    });
+    canvasObserver.observe(document.body, { childList: true, subtree: true });
 
     workspace.registerToolboxCategoryCallback(DISPLAY_CATEGORY_CALLBACK, (target) =>
       displayFlyoutItems(target),
@@ -142,9 +166,43 @@ export function WorkspacePane() {
     const observer = new ResizeObserver(() => Blockly.svgResize(workspace));
     observer.observe(host);
 
+    // Blockly paints statement-connection indicators as <path role="figure"
+    // aria-roledescription="statement position"> inside the canvas
+    // <g role="listbox">, which breaks that role's required-children contract
+    // (axe: aria-required-children) and adds noise for screen readers. The
+    // paths are pure decoration, so drop the stray attributes wherever Blockly
+    // creates them — including after drags, when new ones are painted.
+    const stripDecorativeRoles = (node: Node) => {
+      if (!(node instanceof Element)) return;
+      if (node.matches('.blocklyHighlightedConnectionPath')) clearRole(node);
+      node.querySelectorAll('.blocklyHighlightedConnectionPath').forEach((el) => clearRole(el));
+    };
+    const roleObserver = new MutationObserver((mutations) => {
+      for (const mutation of mutations) {
+        if (mutation.type === 'childList') mutation.addedNodes.forEach(stripDecorativeRoles);
+        else if (
+          mutation.type === 'attributes' &&
+          mutation.target instanceof Element &&
+          mutation.target.matches('.blocklyHighlightedConnectionPath')
+        ) {
+          clearRole(mutation.target);
+        }
+      }
+    });
+    roleObserver.observe(host, {
+      childList: true,
+      subtree: true,
+      attributes: true,
+      attributeFilter: ['role', 'aria-roledescription'],
+    });
+    // Sweep anything Blockly painted during injection, before the observer ran.
+    stripDecorativeRoles(host);
+
     return () => {
       window.clearTimeout(saveTimer);
       observer.disconnect();
+      roleObserver.disconnect();
+      canvasObserver.disconnect();
       unsubscribeSamples();
       unsubscribeModels();
       workspace.removeChangeListener(onChange);

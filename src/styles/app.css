@@ -10,15 +10,15 @@
   --line: #e7e0d2;
   --ink: #1e293b;
   --ink-2: #5b6472;
-  --ink-3: #8a8577;
+  --ink-3: #6f6a5c; /* darkened from #8a8577 for 4.5:1 contrast on card backgrounds */
   --amber: #ffbf00;
   --orange: #ffab19;
   --blue: #4c97ff;
   --teal: #0fbd8c;
   --red: #e4572e;
-  --green: #2fa84f;
-  --ui: "Segoe UI", Inter, system-ui, -apple-system, sans-serif;
-  --mono: ui-monospace, "Cascadia Mono", "SF Mono", Consolas, monospace;
+  --green: #1a7f3c; /* darkened from #2fa84f so white button text clears 4.5:1 */
+  --ui: 'Segoe UI', Inter, system-ui, -apple-system, sans-serif;
+  --mono: ui-monospace, 'Cascadia Mono', 'SF Mono', Consolas, monospace;
   --shadow-sm: 0 1px 0 rgba(30, 41, 59, 0.06), 0 2px 6px -2px rgba(30, 41, 59, 0.14);
   --shadow-md: 0 12px 34px -18px rgba(30, 41, 59, 0.4);
 }
@@ -128,7 +128,9 @@ input {
   padding: 7px 10px;
   font: 600 13px var(--ui);
   color: var(--ink);
-  transition: background 0.14s, border-color 0.14s;
+  transition:
+    background 0.14s,
+    border-color 0.14s;
 }
 
 .title-input:hover {
@@ -163,7 +165,10 @@ input {
   font: 600 12.5px var(--ui);
   cursor: pointer;
   white-space: nowrap;
-  transition: background 0.14s, border-color 0.14s, transform 0.06s;
+  transition:
+    background 0.14s,
+    border-color 0.14s,
+    transform 0.06s;
 }
 
 .btn:hover {
@@ -227,6 +232,19 @@ input {
 .btn .glyph {
   font-size: 10px;
   line-height: 1;
+}
+
+/* Visually hidden, still announced by screen readers. */
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+  border: 0;
 }
 
 .main {
@@ -309,7 +327,7 @@ input {
 }
 
 .blocklyToolboxCategory::before {
-  content: "";
+  content: '';
   width: 24px;
   height: 24px;
   flex: 0 0 auto;
@@ -558,7 +576,12 @@ input {
   background:
     radial-gradient(30% 26% at 32% 38%, rgba(255, 255, 255, 0.95), rgba(255, 255, 255, 0) 70%),
     radial-gradient(34% 30% at 64% 34%, rgba(255, 255, 255, 0.9), rgba(255, 255, 255, 0) 70%),
-    radial-gradient(70% 52% at 50% 56%, rgba(100, 116, 139, 0.85), rgba(100, 116, 139, 0.62) 55%, rgba(100, 116, 139, 0) 78%),
+    radial-gradient(
+      70% 52% at 50% 56%,
+      rgba(100, 116, 139, 0.85),
+      rgba(100, 116, 139, 0.62) 55%,
+      rgba(100, 116, 139, 0) 78%
+    ),
     radial-gradient(28% 22% at 50% 74%, rgba(51, 65, 85, 0.55), rgba(51, 65, 85, 0) 72%);
   filter: drop-shadow(0 2px 2px rgba(15, 23, 42, 0.45))
     drop-shadow(0 6px 12px rgba(15, 23, 42, 0.3));
@@ -591,8 +614,7 @@ input {
 
 /* Real cloud mask from the satellite frame. */
 .satellite-cloud-image {
-  filter: drop-shadow(0 0 1px rgba(15, 23, 42, 0.55))
-    drop-shadow(0 2px 3px rgba(15, 23, 42, 0.35));
+  filter: drop-shadow(0 0 1px rgba(15, 23, 42, 0.55)) drop-shadow(0 2px 3px rgba(15, 23, 42, 0.35));
 }
 
 /* Predicted cloud path chips and details card. */
@@ -934,14 +956,35 @@ input {
   bottom: 22px;
   z-index: 200;
   transform: translateX(-50%);
-  padding: 10px 16px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 10px 8px 16px;
   border-radius: 999px;
   background: var(--ink);
   color: var(--card);
   font: 600 12px var(--ui);
   box-shadow: var(--shadow-md);
-  cursor: pointer;
   animation: toast-in 0.18s ease-out;
+}
+
+.toast-x {
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: rgb(255 255 255 / 0.14);
+  color: inherit;
+  font-size: 11px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.toast-x:hover {
+  background: rgb(255 255 255 / 0.28);
 }
 
 @keyframes toast-in {

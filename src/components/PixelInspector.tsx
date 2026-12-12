@@ -21,7 +21,9 @@ export function PixelInspector({ hover }: { hover: HoverInfo | null }) {
         <span
           className="swatch"
           style={{
-            background: hover ? hex : 'repeating-conic-gradient(#E7E0D2 0% 25%, #FFFDF9 0% 50%) 50% / 10px 10px',
+            background: hover
+              ? hex
+              : 'repeating-conic-gradient(#E7E0D2 0% 25%, #FFFDF9 0% 50%) 50% / 10px 10px',
           }}
           aria-hidden="true"
         />

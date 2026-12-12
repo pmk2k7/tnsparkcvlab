@@ -16,7 +16,7 @@ function withNumberShadow(
       return {
         ...block,
         inputs: {
-          ...(block.inputs ?? {}),
+          ...block.inputs,
           VALUE: { shadow: { type: 'math_number', fields: { NUM: 0 } } },
         },
       };

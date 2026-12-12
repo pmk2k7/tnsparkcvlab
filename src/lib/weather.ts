@@ -152,8 +152,7 @@ export function destination(start: LatLon, bearingDeg: number, distanceKm: numbe
   const fraction = distanceKm / radiusKm;
 
   const lat2 = Math.asin(
-    Math.sin(lat1) * Math.cos(fraction) +
-      Math.cos(lat1) * Math.sin(fraction) * Math.cos(bearing),
+    Math.sin(lat1) * Math.cos(fraction) + Math.cos(lat1) * Math.sin(fraction) * Math.cos(bearing),
   );
   const lon2 =
     lon1 +

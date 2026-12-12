@@ -173,7 +173,10 @@ body {
   border: 1px solid #334155;
   background: #111c31;
   color: #f8fafc;
-  font: 700 24px 'Cascadia Mono', Consolas, monospace;
+  font:
+    700 24px 'Cascadia Mono',
+    Consolas,
+    monospace;
   letter-spacing: 0.22em;
   text-align: center;
   text-transform: uppercase;
@@ -245,7 +248,11 @@ body {
   border: 0;
   border-radius: 12px;
   padding: 10px 14px;
-  font: 700 13px 'Segoe UI', Inter, system-ui, sans-serif;
+  font:
+    700 13px 'Segoe UI',
+    Inter,
+    system-ui,
+    sans-serif;
   color: #e2e8f0;
   background: #1e293b;
   cursor: pointer;
