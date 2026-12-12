@@ -1,0 +1,140 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1500" height="1080" viewBox="0 0 1500 1080" role="img" aria-label="Preview panel sketch: canvas, Before After split, pixel inspector, run log">
+  <defs>
+    <filter id="rough3" x="-4%" y="-4%" width="108%" height="108%">
+      <feTurbulence type="fractalNoise" baseFrequency="0.014" numOctaves="2" seed="7" result="n"/>
+      <feDisplacementMap in="SourceGraphic" in2="n" scale="1.8" xChannelSelector="R" yChannelSelector="G"/>
+    </filter>
+    <marker id="arrow3" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse">
+      <path d="M1,1 L9,5 L1,9" fill="none" stroke="#1F3A8A" stroke-width="1.6" stroke-linecap="round"/>
+    </marker>
+    <style>
+      .pen { fill: none; stroke: #1F3A8A; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
+      .thin { fill: none; stroke: #1F3A8A; stroke-width: 1.2; stroke-linecap: round; }
+      .label { font-family: "Segoe Print", "Bradley Hand", "Comic Sans MS", cursive; fill: #1F3A8A; }
+    </style>
+  </defs>
+
+  <rect width="1500" height="1080" fill="#FBF8F0"/>
+
+  <g class="label">
+    <rect x="44" y="30" width="54" height="46" rx="7" class="pen"/>
+    <text x="71" y="62" font-size="21" text-anchor="middle">TN</text>
+    <text x="112" y="55" font-size="27">SPARK</text>
+    <path d="M112 62 H218" class="thin"/>
+    <text x="112" y="88" font-size="21">CV Lab</text>
+    <text x="1456" y="62" font-size="17" text-anchor="end" opacity=".65">interface outline · 03 — preview panel</text>
+    <text x="44" y="124" font-size="19">The right hand panel</text>
+  </g>
+
+  <!-- outer frame -->
+  <g filter="url(#rough3)">
+    <rect x="40" y="120" width="1120" height="920" rx="12" class="pen"/>
+  </g>
+
+  <!-- preview heading -->
+  <g class="label">
+    <text x="62" y="164" font-size="17">Preview</text>
+    <rect x="930" y="140" width="200" height="26" rx="13" fill="#EAE3D4" class="pen"/>
+    <text x="1030" y="159" font-size="12" text-anchor="middle">Colour chart · 640×420</text>
+  </g>
+
+  <!-- stage canvas -->
+  <g filter="url(#rough3)">
+    <rect x="62" y="184" width="1076" height="500" rx="10" fill="#F2EDE2" class="pen"/>
+    <rect x="110" y="204" width="980" height="460" rx="8" class="pen"/>
+    <path d="M600 204 V664" class="thin" stroke-dasharray="6 7"/>
+    <text x="140" y="224" font-size="12" class="label">Before</text>
+    <text x="1054" y="224" font-size="12" class="label" text-anchor="end">After</text>
+  </g>
+  <!-- colour chart inside -->
+  <g filter="url(#rough3)">
+    <g fill="#E4572E"><rect x="140" y="240" width="70" height="56" rx="4"/></g>
+    <g fill="#F2A541"><rect x="220" y="240" width="70" height="56" rx="4"/></g>
+    <g fill="#F7D060"><rect x="300" y="240" width="70" height="56" rx="4"/></g>
+    <g fill="#7FBF3F"><rect x="380" y="240" width="70" height="56" rx="4"/></g>
+    <g fill="#2E86AB"><rect x="140" y="306" width="70" height="56" rx="4"/></g>
+    <g fill="#3D5A80"><rect x="220" y="306" width="70" height="56" rx="4"/></g>
+    <g fill="#7B2CBF"><rect x="300" y="306" width="70" height="56" rx="4"/></g>
+    <g fill="#E56B9F"><rect x="380" y="306" width="70" height="56" rx="4"/></g>
+    <g fill="#1E293B"><rect x="140" y="372" width="70" height="56" rx="4"/></g>
+    <g fill="#C9C0AE"><rect x="220" y="372" width="70" height="56" rx="4"/></g>
+    <g fill="#6E6558"><rect x="300" y="372" width="70" height="56" rx="4"/></g>
+    <g fill="#FFFFFF"><rect x="380" y="372" width="70" height="56" rx="4" stroke="#D8CEBB"/></g>
+    <!-- crosshair -->
+    <circle cx="510" cy="330" r="9" class="pen"/>
+    <path d="M501 330 H519 M510 321 V339" class="thin"/>
+  </g>
+
+  <!-- slider -->
+  <g filter="url(#rough3)">
+    <path d="M110 706 H1090" class="thin"/>
+    <circle cx="600" cy="706" r="11" fill="#FBF8F0" class="pen"/>
+  </g>
+  <g class="label" font-size="12">
+    <text x="110" y="696">Before</text>
+    <text x="1090" y="696" text-anchor="end">After</text>
+  </g>
+
+  <!-- controls -->
+  <g filter="url(#rough3)">
+    <rect x="110" y="734" width="92" height="36" rx="8" fill="#CDEFD7" class="pen"/>
+    <rect x="212" y="734" width="92" height="36" rx="8" fill="#FAD3C6" class="pen"/>
+    <rect x="314" y="734" width="76" height="36" rx="8" class="pen"/>
+  </g>
+  <g class="label" font-size="14">
+    <path d="M128 744 l16 11 l-16 11 z" fill="#1F3A8A"/>
+    <text x="152" y="759">Run</text>
+    <rect x="228" y="746" width="14" height="14" fill="#1F3A8A"/>
+    <text x="250" y="759">Stop</text>
+    <text x="326" y="759">Reset</text>
+  </g>
+  <g class="label" font-size="12">
+    <circle cx="420" cy="752" r="6" fill="#2FA84F" class="pen"/>
+    <text x="434" y="757">running</text>
+    <text x="490" y="757" opacity=".6">idle when stopped</text>
+  </g>
+
+  <!-- pixel inspector -->
+  <g class="label">
+    <text x="110" y="806" font-size="13" letter-spacing="0.1em">Pixel inspector</text>
+  </g>
+  <g filter="url(#rough3)">
+    <rect x="110" y="820" width="38" height="38" rx="7" fill="#8A8A8A" class="pen"/>
+  </g>
+  <g class="label" font-size="14">
+    <text x="162" y="836">#575757</text>
+    <text x="162" y="856" font-size="12">R 87   G 87   B 87</text>
+    <text x="162" y="874" font-size="11" opacity=".65">x 513 · y 155</text>
+    <text x="110" y="908" font-size="13" letter-spacing="0.1em">Run log</text>
+    <path d="M110 920 H1130" class="thin" opacity=".4"/>
+    <text x="110" y="942" font-size="11">· Run started</text>
+    <text x="110" y="962" font-size="11">· Loaded "Colour chart"</text>
+    <text x="110" y="982" font-size="11">· Grayscale (luminosity)</text>
+  </g>
+
+  <!-- annotations -->
+  <g class="label" font-size="14">
+    <path d="M1180 300 H1090" class="thin" marker-end="url(#arrow3)"/>
+    <text x="1190" y="296">canvas — the picture after the pipeline</text>
+    <text x="1190" y="316" font-size="12" opacity=".7">Before = original · After = result</text>
+
+    <path d="M1180 470 C 1160 470, 1140 440, 1090 420" class="thin" marker-end="url(#arrow3)"/>
+    <text x="1190" y="466">vertical split — drag the slider</text>
+
+    <path d="M1180 600 C 1160 600, 1140 620, 1090 640" class="thin" marker-end="url(#arrow3)"/>
+    <text x="1190" y="596">shutter flash on camera capture</text>
+
+    <path d="M1180 750 H1090" class="thin" marker-end="url(#arrow3)"/>
+    <text x="1190" y="746">controls — Run, Stop, Reset</text>
+
+    <path d="M1180 840 H300" class="thin" marker-end="url(#arrow3)"/>
+    <text x="1190" y="836">pixel inspector — hover any pixel</text>
+    <text x="1190" y="856" font-size="12" opacity=".7">hex, RGB, x and y</text>
+
+    <path d="M1180 950 H220" class="thin" marker-end="url(#arrow3)"/>
+    <text x="1190" y="946">run log — every block that ran</text>
+  </g>
+
+  <path d="M40 1006 H1460" class="thin" opacity=".3"/>
+  <text x="40" y="1040" font-size="13" class="label" opacity=".6">Milk White · #FAF8F3 · Before / After split · crosshair follows the mouse</text>
+</svg>

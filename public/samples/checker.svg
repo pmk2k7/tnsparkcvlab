@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="640" height="420" viewBox="0 0 640 420">
+  <defs>
+    <pattern id="check" width="64" height="64" patternUnits="userSpaceOnUse">
+      <rect width="64" height="64" fill="#FFFDF9"/>
+      <rect width="32" height="32" fill="#1E293B"/>
+      <rect x="32" y="32" width="32" height="32" fill="#1E293B"/>
+    </pattern>
+  </defs>
+  <rect width="640" height="420" fill="url(#check)"/>
+  <circle cx="320" cy="210" r="120" fill="#E4572E" opacity="0.92"/>
+  <circle cx="320" cy="210" r="72" fill="#F7D060"/>
+  <circle cx="320" cy="210" r="26" fill="#1E293B"/>
+</svg>

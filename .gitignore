@@ -1,0 +1,29 @@
+node_modules
+dist
+dist-ssr
+.vite
+*.local
+.DS_Store
+Thumbs.db
+
+# Editor / OS temp files
+~$*
+~WRL*.tmp
+*.tmp
+*.bak
+
+# Local training datasets (large, not app source)
+*.yolov8/
+*.yolov5/
+Sign Language Detection.v4349i.yolov8/
+Traffic-signs.v4i.yolov8/
+
+# Test / tooling output
+coverage/
+playwright-report/
+test-results/
+.vitest/
+
+# Local logs
+*.log
+npm-debug.log*
