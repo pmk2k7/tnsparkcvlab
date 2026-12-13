@@ -425,45 +425,86 @@ export function YoloTrainer() {
       return;
     }
     notify('Preparing dataset + Colab notebook...');
-    const classes = labels;
+
+    // Sanitize labels entered by the user.
+    const classes = labels.map((c) => String(c || '').trim()).filter(Boolean);
+    if (!classes.length) {
+      notify('Add at least one label name.');
+      return;
+    }
+    const classIndex = new Map(classes.map((c, i) => [c.toLowerCase(), i]));
     const names = classes.map((c, i) => '  ' + i + ': ' + String(c).replace(/:/g, ' ')).join('\n');
     const yaml = 'path: /content/dataset\ntrain: images/train\nval: images/val\nnames:\n' + names + '\n';
 
     // Build dataset zip (images + labels + classes.txt) with train/val split.
+    // Skip invalid/mismatched boxes so training still works with remaining data.
     const files: Array<{ name: string; data: Uint8Array }> = [];
     files.push({ name: 'classes.txt', data: new TextEncoder().encode(classes.join('\n')) });
-    const splitAt = Math.max(1, Math.floor(images.length * 0.8));
+
+    type ValidItem = { split: 'train' | 'val'; base: string; ext: string; labelText: string; imgData: Uint8Array };
+    const validItems: ValidItem[] = [];
+    let skippedBoxes = 0;
+    let skippedImages = 0;
+    const usedBases = new Set<string>();
+
     for (let idx = 0; idx < images.length; idx++) {
       const img = images[idx];
-      const split = images.length > 1 && idx >= splitAt ? 'val' : 'train';
-      const lines = img.boxes.map((b) => {
-        const ci = Math.max(0, classes.indexOf(b.label));
-        const cx = b.x + b.w / 2;
-        const cy = b.y + b.h / 2;
-        return (
-          ci +
-          ' ' +
-          cx.toFixed(6) +
-          ' ' +
-          cy.toFixed(6) +
-          ' ' +
-          b.w.toFixed(6) +
-          ' ' +
-          b.h.toFixed(6)
-        );
-      });
-      const safeName = img.name.replace(/[^a-zA-Z0-9._-]+/g, '_');
+      const split: 'train' | 'val' = images.length > 1 && idx >= Math.max(1, Math.floor(images.length * 0.8)) ? 'val' : 'train';
+      const lines: string[] = [];
+      for (const b of img.boxes) {
+        const labelName = String(b.label || '').trim().toLowerCase();
+        const ci = classIndex.has(labelName) ? (classIndex.get(labelName) as number) : -1;
+        if (ci < 0) { skippedBoxes++; continue; }
+        const w = Math.min(1, Math.max(0, b.w));
+        const h = Math.min(1, Math.max(0, b.h));
+        const cx = Math.min(1, Math.max(0, b.x + w / 2));
+        const cy = Math.min(1, Math.max(0, b.y + h / 2));
+        if (w <= 0 || h <= 0) { skippedBoxes++; continue; }
+        lines.push(ci + ' ' + cx.toFixed(6) + ' ' + cy.toFixed(6) + ' ' + w.toFixed(6) + ' ' + h.toFixed(6));
+      }
+      if (!lines.length) { skippedImages++; continue; }
+
+      const safeName = String(img.name || 'image').replace(/[^a-zA-Z0-9._-]+/g, '_');
       const dot = safeName.lastIndexOf('.');
-      const base = dot > 0 ? safeName.slice(0, dot) : safeName;
-      const ext = dot > 0 ? safeName.slice(dot) : '.jpg';
-      files.push({
-        name: 'labels/' + split + '/' + base + '.txt',
-        data: new TextEncoder().encode(lines.join('\n')),
-      });
-      const blob = await fetch(img.url).then((r) => r.blob());
-      files.push({ name: 'images/' + split + '/' + base + ext, data: new Uint8Array(await blob.arrayBuffer()) });
+      let base = dot > 0 ? safeName.slice(0, dot) : safeName;
+      const ext = dot > 0 ? safeName.slice(dot).toLowerCase() : '.jpg';
+      if (!base) base = 'image';
+      let unique = base;
+      let n = 1;
+      while (usedBases.has(split + '/' + unique)) { unique = base + '_' + n++; }
+      usedBases.add(split + '/' + unique);
+
+      try {
+        const blob = await fetch(img.url).then((r) => r.blob());
+        validItems.push({ split, base: unique, ext, labelText: lines.join('\n'), imgData: new Uint8Array(await blob.arrayBuffer()) });
+      } catch {
+        skippedImages++;
+      }
     }
+
+    if (!validItems.length) {
+      notify('No valid labeled images to export. Check label names and boxes.');
+      return;
+    }
+    // YOLO needs both train and val; if only one split exists, duplicate into the other.
+    const hasTrain = validItems.some((v) => v.split === 'train');
+    const hasVal = validItems.some((v) => v.split === 'val');
+    const finalItems = [...validItems];
+    if (!hasVal && hasTrain) {
+      for (const v of validItems.filter((x) => x.split === 'train')) finalItems.push({ ...v, split: 'val' });
+    } else if (!hasTrain && hasVal) {
+      for (const v of validItems.filter((x) => x.split === 'val')) finalItems.push({ ...v, split: 'train' });
+    }
+
+    for (const it of finalItems) {
+      files.push({ name: 'labels/' + it.split + '/' + it.base + '.txt', data: new TextEncoder().encode(it.labelText) });
+      files.push({ name: 'images/' + it.split + '/' + it.base + it.ext, data: it.imgData });
+    }
+
     const zipBlob = makeZip(files);
+    const exportedCount = validItems.length;
+    const skippedMsg = (skippedImages || skippedBoxes) ? ` (skipped ${skippedImages} images, ${skippedBoxes} boxes with mismatched labels)` : '';
+    notify(`Dataset ready: ${exportedCount} images, ${classes.length} labels${skippedMsg}. Downloading zip...`, 5000);
 
     // Download the dataset zip separately (reliable, no huge base64 in notebook).
     downloadBlob('yolo-dataset.zip', zipBlob);
@@ -623,39 +664,71 @@ export function YoloTrainer() {
       notify('Draw at least one box on an image before exporting.');
       return;
     }
-    const classes = labels;
+
+    const classes = labels.map((c) => String(c || '').trim()).filter(Boolean);
+    if (!classes.length) { notify('Add at least one label name.'); return; }
+    const classIndex = new Map(classes.map((c, idx) => [c.toLowerCase(), idx]));
     const files: Array<{ name: string; data: Uint8Array }> = [];
     files.push({ name: 'classes.txt', data: new TextEncoder().encode(classes.join('\n')) });
-    const splitAt = Math.max(1, Math.floor(images.length * 0.8));
 
-    const buildItems = async () => {
-      const items: Array<{ split: 'train' | 'val'; base: string; ext: string; labelText: string; imgData: Uint8Array }> = [];
-      for (let idx = 0; idx < images.length; idx++) {
-        const img = images[idx];
-        const split: 'train' | 'val' = images.length > 1 && idx >= splitAt ? 'val' : 'train';
-        const lines = img.boxes.map((b) => {
-          const ci = Math.max(0, classes.indexOf(b.label));
-          const cx = b.x + b.w / 2;
-          const cy = b.y + b.h / 2;
-          return `${ci} ${cx.toFixed(6)} ${cy.toFixed(6)} ${b.w.toFixed(6)} ${b.h.toFixed(6)}`;
-        });
-        const safeName = img.name.replace(/[^a-zA-Z0-9._-]+/g, '_');
-        const dot = safeName.lastIndexOf('.');
-        const base = dot > 0 ? safeName.slice(0, dot) : safeName;
-        const ext = dot > 0 ? safeName.slice(dot) : '.jpg';
-        const blob = await fetch(img.url).then((r) => r.blob());
-        items.push({ split, base, ext, labelText: lines.join('\n'), imgData: new Uint8Array(await blob.arrayBuffer()) });
+    type ValidItem = { split: 'train' | 'val'; base: string; ext: string; labelText: string; imgData: Uint8Array };
+    const validItems: ValidItem[] = [];
+    let skippedBoxes = 0;
+    let skippedImages = 0;
+    const usedBases = new Set<string>();
+
+    for (let idx = 0; idx < images.length; idx++) {
+      const img = images[idx];
+      const split: 'train' | 'val' = images.length > 1 && idx >= Math.max(1, Math.floor(images.length * 0.8)) ? 'val' : 'train';
+      const lines: string[] = [];
+      for (const b of img.boxes) {
+        const labelName = String(b.label || '').trim().toLowerCase();
+        const ci = classIndex.has(labelName) ? (classIndex.get(labelName) as number) : -1;
+        if (ci < 0) { skippedBoxes++; continue; }
+        const w = Math.min(1, Math.max(0, b.w));
+        const h = Math.min(1, Math.max(0, b.h));
+        const cx = Math.min(1, Math.max(0, b.x + w / 2));
+        const cy = Math.min(1, Math.max(0, b.y + h / 2));
+        if (w <= 0 || h <= 0) { skippedBoxes++; continue; }
+        lines.push(ci + ' ' + cx.toFixed(6) + ' ' + cy.toFixed(6) + ' ' + w.toFixed(6) + ' ' + h.toFixed(6));
       }
-      return items;
-    };
+      if (!lines.length) { skippedImages++; continue; }
 
-    const items = await buildItems();
-    for (const it of items) {
+      const safeName = String(img.name || 'image').replace(/[^a-zA-Z0-9._-]+/g, '_');
+      const dot = safeName.lastIndexOf('.');
+      let base = dot > 0 ? safeName.slice(0, dot) : safeName;
+      const ext = dot > 0 ? safeName.slice(dot).toLowerCase() : '.jpg';
+      if (!base) base = 'image';
+      let unique = base;
+      let n = 1;
+      while (usedBases.has(split + '/' + unique)) { unique = base + '_' + n++; }
+      usedBases.add(split + '/' + unique);
+
+      try {
+        const blob = await fetch(img.url).then((r) => r.blob());
+        validItems.push({ split, base: unique, ext, labelText: lines.join('\n'), imgData: new Uint8Array(await blob.arrayBuffer()) });
+      } catch {
+        skippedImages++;
+      }
+    }
+
+    if (!validItems.length) {
+      notify('No valid labeled images to export. Check label names and boxes.');
+      return;
+    }
+    const hasTrain = validItems.some((v) => v.split === 'train');
+    const hasVal = validItems.some((v) => v.split === 'val');
+    const finalItems = [...validItems];
+    if (!hasVal && hasTrain) {
+      for (const v of validItems.filter((x) => x.split === 'train')) finalItems.push({ ...v, split: 'val' });
+    } else if (!hasTrain && hasVal) {
+      for (const v of validItems.filter((x) => x.split === 'val')) finalItems.push({ ...v, split: 'train' });
+    }
+    for (const it of finalItems) {
       files.push({ name: `labels/${it.split}/${it.base}.txt`, data: new TextEncoder().encode(it.labelText) });
       files.push({ name: `images/${it.split}/${it.base}${it.ext}`, data: it.imgData });
     }
 
-    // Prefer saving to a chosen folder (Chrome/Edge). Fallback: ZIP download.
     const anyWin = window as any;
     if (anyWin.showDirectoryPicker) {
       try {
@@ -673,13 +746,13 @@ export function YoloTrainer() {
           await w.close();
         };
         await write(root, 'classes.txt', new TextEncoder().encode(classes.join('\n')));
-        for (const it of items) {
+        for (const it of finalItems) {
           const imgDir = it.split === 'val' ? imgVal : imgTrain;
           const lblDir = it.split === 'val' ? lblVal : lblTrain;
           await write(lblDir, it.base + '.txt', new TextEncoder().encode(it.labelText));
           await write(imgDir, it.base + it.ext, it.imgData);
         }
-        notify('Dataset saved to selected folder (images/train|val, labels/train|val, classes.txt).');
+        notify(`Dataset saved (${validItems.length} images, ${classes.length} labels).`);
         return;
       } catch {
         // user cancelled or not supported; fall back
@@ -687,10 +760,8 @@ export function YoloTrainer() {
     }
 
     downloadBlob('yolo-dataset.zip', makeZip(files));
-    notify(
-      `Downloaded yolo-dataset.zip (${images.length} images, ${totalBoxes} boxes). Train with Ultralytics YOLOv8, then export TFJS.`,
-      6000,
-    );
+    const skippedMsg = (skippedImages || skippedBoxes) ? ` Skipped ${skippedImages} images / ${skippedBoxes} mismatched boxes.` : '';
+    notify(`Downloaded yolo-dataset.zip (${validItems.length} images, ${classes.length} labels).${skippedMsg}`, 6000);
   }
 
   if (!show) return null;
