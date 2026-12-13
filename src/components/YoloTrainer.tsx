@@ -453,13 +453,14 @@ export function YoloTrainer() {
         );
       });
       const safeName = img.name.replace(/[^a-zA-Z0-9._-]+/g, '_');
-      const base = safeName.replace(/\\.[^.]+$/, '');
+      const dot = safeName.lastIndexOf('.');
+      const base = dot > 0 ? safeName.slice(0, dot) : safeName;
+      const ext = dot > 0 ? safeName.slice(dot) : '.jpg';
       files.push({
         name: 'labels/' + split + '/' + base + '.txt',
         data: new TextEncoder().encode(lines.join('\n')),
       });
       const blob = await fetch(img.url).then((r) => r.blob());
-      const ext = safeName.includes('.') ? '' : '.jpg';
       files.push({ name: 'images/' + split + '/' + base + ext, data: new Uint8Array(await blob.arrayBuffer()) });
     }
     const zipBlob = makeZip(files);
@@ -509,8 +510,20 @@ export function YoloTrainer() {
             'with zipfile.ZipFile("/content/" + zip_name) as z:\n',
             '    z.extractall("/content/dataset")\n',
             'print("Dataset ready:", os.listdir("/content/dataset"))\n',
-            'for root, dirs, fs in os.walk("/content/dataset"):\n',
-            '    print(root, "images/files:", len(fs))\n',
+            '# Fix double-extension labels like apple.jpeg.txt -> apple.txt\n',
+            'for lbl_dir in ["/content/dataset/labels/train", "/content/dataset/labels/val", "/content/dataset/labels"]:\n',
+            '    if not os.path.isdir(lbl_dir):\n',
+            '        continue\n',
+            '    for fn in os.listdir(lbl_dir):\n',
+            '        if fn.endswith(".txt") and fn.count(".") > 1:\n',
+            '            base = fn.rsplit(".", 2)[0]  # apple.jpeg.txt -> apple\n',
+            '            src = os.path.join(lbl_dir, fn)\n',
+            '            dst = os.path.join(lbl_dir, base + ".txt")\n',
+            '            if not os.path.exists(dst):\n',
+            '                os.rename(src, dst)\n',
+            '                print("Renamed label:", fn, "->", base + ".txt")\n',
+            'for root, dirs, fs_ in os.walk("/content/dataset"):\n',
+            '    print(root, "files:", len(fs_))\n',
           ],
         },
         {
@@ -545,40 +558,46 @@ export function YoloTrainer() {
           source: [
             'from ultralytics import YOLO\n',
             'from google.colab import files\n',
-            'import shutil, glob, os, subprocess, sys\n',
+            'import shutil, glob, os, subprocess, sys, zipfile\n',
             'weights = "/content/runs/detect/train/weights/best.pt"\n',
-            'print("Weights dir:", os.listdir("/content/runs/detect/train/weights"))\n',
+            'print("Weights:", os.listdir("/content/runs/detect/train/weights"))\n',
             'model = YOLO(weights)\n',
+            'out_dir = None\n',
             'try:\n',
-            '    export_result = model.export(format="tfjs")\n',
-            '    print("Export result:", export_result)\n',
+            '    res = model.export(format="tfjs")\n',
+            '    print("Export result:", res)\n',
+            '    if isinstance(res, str) and os.path.isdir(res): out_dir = res\n',
+            '    elif isinstance(res, str) and os.path.isfile(res): out_dir = os.path.dirname(res)\n',
             'except Exception as e:\n',
-            '    print("TFJS export error:", e)\n',
-            '    model.export(format="saved_model")\n',
-            '    sm = glob.glob("/content/runs/detect/train/weights/*_saved_model")\n',
+            '    print("TFJS export failed:", e)\n',
+            'if not out_dir or not os.path.exists(os.path.join(out_dir, "model.json")):\n',
+            '    try:\n',
+            '        model.export(format="saved_model")\n',
+            '    except Exception as e:\n',
+            '        print("saved_model export failed:", e)\n',
+            '    sm = glob.glob("/content/runs/detect/train/weights/*_saved_model") + glob.glob("/content/runs/detect/train/**/*_saved_model", recursive=True)\n',
+            '    print("SavedModel candidates:", sm)\n',
             '    if sm:\n',
             '        os.makedirs("/content/tfjs_out", exist_ok=True)\n',
-            '        subprocess.check_call([sys.executable, "-m", "tensorflowjs.converters.converter", "--input_format=tf_saved_model", "--output_format=tfjs_graph_model", sm[0], "/content/tfjs_out"])\n',
-            'candidates = []\n',
-            'candidates += glob.glob("/content/runs/detect/train/weights/*_web_model")\n',
-            'candidates += glob.glob("/content/runs/detect/train/weights/*web_model*")\n',
-            'candidates += glob.glob("/content/runs/detect/train/weights/*tfjs*")\n',
-            'candidates += [p for p in glob.glob("/content/runs/detect/train/weights/*") if os.path.isdir(p) and "model.json" in os.listdir(p)]\n',
-            'if os.path.isdir("/content/tfjs_out") and os.path.exists("/content/tfjs_out/model.json"):\n',
-            '    candidates.insert(0, "/content/tfjs_out")\n',
-            'out = candidates[0] if candidates else None\n',
-            'print("Candidates:", candidates)\n',
-            'if out is None:\n',
-            '    print("No TFJS model folder found. Files:", glob.glob("/content/runs/detect/train/weights/*"))\n',
-            '    raise SystemExit("TFJS export did not produce model.json/bin files")\n',
-            'model_files = [f for f in os.listdir(out) if f == "model.json" or f.endswith(".bin")]\n',
-            'if not model_files:\n',
-            '    raise SystemExit("TFJS folder is empty: " + out)\n',
-            'print("Packaging:", out)\n',
-            'print("Files:", model_files)\n',
-            'zip_path = shutil.make_archive("/content/cvlab-tfjs-model", "zip", out)\n',
+            '        subprocess.check_call([sys.executable, "-m", "tensorflowjs.converters.converter", "--input_format=tf_saved_model", "--output_format=tfjs_graph_model", "--signature_name=serving_default", sm[0], "/content/tfjs_out"])\n',
+            '        out_dir = "/content/tfjs_out"\n',
+            'if not out_dir or not os.path.exists(os.path.join(out_dir, "model.json")):\n',
+            '    cands = glob.glob("/content/**/model.json", recursive=True)\n',
+            '    print("model.json candidates:", cands)\n',
+            '    cands = sorted(cands, key=lambda p: (0 if "/runs/detect/" in p else 1, len(p)))\n',
+            '    if cands: out_dir = os.path.dirname(cands[0])\n',
+            'print("Output dir:", out_dir)\n',
+            'if not out_dir or not os.path.exists(os.path.join(out_dir, "model.json")):\n',
+            '    for root, dirs, fs_ in os.walk("/content/runs"):\n',
+            '        for f in fs_:\n',
+            '            print(os.path.join(root, f))\n',
+            '    raise SystemExit("model.json not found. See file list above.")\n',
+            'model_files = [f for f in os.listdir(out_dir) if f == "model.json" or f.endswith(".bin")]\n',
+            'print("Model files:", model_files)\n',
+            'zip_path = shutil.make_archive("/content/cvlab-tfjs-model", "zip", out_dir)\n',
+            'with zipfile.ZipFile(zip_path) as z: print("ZIP contents:", z.namelist())\n',
             'files.download(zip_path)\n',
-            'print("Done. Upload extracted model.json + .bin files back into CV Lab > Object > Train YOLO > Upload trained TFJS model")\n',
+            'print("Done. Extract and upload model.json + .bin files back into CV Lab > Object > Train YOLO > Upload trained TFJS model")\n',
           ],
         },
       ],
@@ -621,8 +640,9 @@ export function YoloTrainer() {
           return `${ci} ${cx.toFixed(6)} ${cy.toFixed(6)} ${b.w.toFixed(6)} ${b.h.toFixed(6)}`;
         });
         const safeName = img.name.replace(/[^a-zA-Z0-9._-]+/g, '_');
-        const base = safeName.replace(/\.[^.]+$/, '');
-        const ext = safeName.includes('.') ? '' : '.jpg';
+        const dot = safeName.lastIndexOf('.');
+        const base = dot > 0 ? safeName.slice(0, dot) : safeName;
+        const ext = dot > 0 ? safeName.slice(dot) : '.jpg';
         const blob = await fetch(img.url).then((r) => r.blob());
         items.push({ split, base, ext, labelText: lines.join('\n'), imgData: new Uint8Array(await blob.arrayBuffer()) });
       }
