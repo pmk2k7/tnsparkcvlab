@@ -65,7 +65,7 @@ function removeFromModelIndex(modelsRoot, folder) {
   return models;
 }
 
-import { spawn, spawnSync } from 'node:child_process';
+
 
 function findPython() {
   const candidates = process.platform === 'win32'
@@ -266,4 +266,5 @@ export default defineConfig({
     },
   },
 });
+
 
