@@ -32,6 +32,9 @@ type LabState = {
 
   showTrainer: boolean;
   setShowTrainer: (show: boolean) => void;
+
+  showHelp: boolean;
+  setShowHelp: (show: boolean) => void;
 };
 
 let logId = 0;
@@ -70,4 +73,7 @@ export const useLab = create<LabState>((set) => ({
 
   showTrainer: false,
   setShowTrainer: (showTrainer) => set({ showTrainer }),
+
+  showHelp: false,
+  setShowHelp: (showHelp) => set({ showHelp }),
 }));

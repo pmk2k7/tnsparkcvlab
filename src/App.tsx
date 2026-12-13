@@ -3,6 +3,7 @@ import { PreviewPane } from './components/PreviewPane';
 import { Toasts } from './components/Toasts';
 import { WorkspacePane } from './components/WorkspacePane';
 import { YoloTrainer } from './components/YoloTrainer';
+import { HelpDialog } from './components/HelpDialog';
 import { ErrorBoundary } from './components/ErrorBoundary';
 
 export default function App() {
@@ -32,6 +33,7 @@ export default function App() {
       <ErrorBoundary area="YOLO trainer">
         <YoloTrainer />
       </ErrorBoundary>
+      <HelpDialog />
       <Toasts />
     </div>
   );

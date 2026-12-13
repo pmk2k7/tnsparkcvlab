@@ -15,6 +15,7 @@ export function Header() {
   const title = useLab((s) => s.title);
   const setTitle = useLab((s) => s.setTitle);
   const notify = useLab((s) => s.notify);
+  const setShowHelp = useLab((s) => s.setShowHelp);
   const fileRef = useRef<HTMLInputElement>(null);
 
   const commitTitle = (value: string) => {
@@ -90,6 +91,9 @@ export function Header() {
         </button>
         <button type="button" className="btn ghost" onClick={handleExport}>
           Export
+        </button>
+        <button type="button" className="btn ghost help-btn" onClick={() => setShowHelp(true)} aria-label="Open help guide">
+          ? Help
         </button>
         <button type="button" className="btn primary" onClick={handleShare}>
           Share
