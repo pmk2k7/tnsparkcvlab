@@ -27,3 +27,10 @@ test-results/
 # Local logs
 *.log
 npm-debug.log*
+
+# Local YOLO trainer generated files
+trainer/jobs/
+trainer/runs/
+trainer/datasets/
+trainer/.venv/
+

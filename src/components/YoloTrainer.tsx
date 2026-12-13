@@ -15,14 +15,6 @@ type ImgItem = {
 
 const uid = () => Math.random().toString(36).slice(2, 9);
 
-function downloadBlob(name: string, blob: Blob) {
-  const a = document.createElement('a');
-  a.href = URL.createObjectURL(blob);
-  a.download = name;
-  a.click();
-  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
-}
-
 function crc32(buf: Uint8Array) {
   let c = ~0;
   for (let i = 0; i < buf.length; i++) {
@@ -118,6 +110,9 @@ export function YoloTrainer() {
   const [labels, setLabels] = useState<string[]>(['object']);
   const [label, setLabel] = useState('object');
   const [newLabel, setNewLabel] = useState('');
+  const [trainBusy, setTrainBusy] = useState(false);
+  const [trainProgress, setTrainProgress] = useState(0);
+  const [trainMsg, setTrainMsg] = useState('');
   const [boxColor, setBoxColor] = useState('#22c55e');
   const [lineWidth, setLineWidth] = useState(3);
   const [zoom, setZoom] = useState(1);
@@ -414,354 +409,128 @@ export function YoloTrainer() {
     setNewLabel('');
   }
 
-  async function openColabTrainer() {
-    if (!images.length) {
-      notify('Add images and draw boxes first');
-      return;
-    }
+  async function createLocalModel() {
+    if (trainBusy) return;
+    if (!images.length) { notify('Add images and draw boxes first'); return; }
     const totalBoxes = images.reduce((n, img) => n + img.boxes.length, 0);
-    if (totalBoxes === 0) {
-      notify('Draw at least one box on an image before training.');
-      return;
-    }
-    notify('Preparing dataset + Colab notebook...');
+    if (totalBoxes === 0) { notify('Draw at least one box on an image before creating model.'); return; }
 
-    // Sanitize labels entered by the user.
-    const classes = labels.map((c) => String(c || '').trim()).filter(Boolean);
-    if (!classes.length) {
-      notify('Add at least one label name.');
-      return;
-    }
-    const classIndex = new Map(classes.map((c, i) => [c.toLowerCase(), i]));
-    const names = classes.map((c, i) => '  ' + i + ': ' + String(c).replace(/:/g, ' ')).join('\n');
-    const yaml = 'path: /content/dataset\ntrain: images/train\nval: images/val\nnames:\n' + names + '\n';
+    setTrainBusy(true);
+    setTrainProgress(2);
+    setTrainMsg('Checking local Python...');
 
-    // Build dataset zip (images + labels + classes.txt) with train/val split.
-    // Skip invalid/mismatched boxes so training still works with remaining data.
-    const files: Array<{ name: string; data: Uint8Array }> = [];
-    files.push({ name: 'classes.txt', data: new TextEncoder().encode(classes.join('\n')) });
-
-    type ValidItem = { split: 'train' | 'val'; base: string; ext: string; labelText: string; imgData: Uint8Array };
-    const validItems: ValidItem[] = [];
-    let skippedBoxes = 0;
-    let skippedImages = 0;
-    const usedBases = new Set<string>();
-
-    for (let idx = 0; idx < images.length; idx++) {
-      const img = images[idx];
-      const split: 'train' | 'val' = images.length > 1 && idx >= Math.max(1, Math.floor(images.length * 0.8)) ? 'val' : 'train';
-      const lines: string[] = [];
-      for (const b of img.boxes) {
-        const labelName = String(b.label || '').trim().toLowerCase();
-        const ci = classIndex.has(labelName) ? (classIndex.get(labelName) as number) : -1;
-        if (ci < 0) { skippedBoxes++; continue; }
-        const w = Math.min(1, Math.max(0, b.w));
-        const h = Math.min(1, Math.max(0, b.h));
-        const cx = Math.min(1, Math.max(0, b.x + w / 2));
-        const cy = Math.min(1, Math.max(0, b.y + h / 2));
-        if (w <= 0 || h <= 0) { skippedBoxes++; continue; }
-        lines.push(ci + ' ' + cx.toFixed(6) + ' ' + cy.toFixed(6) + ' ' + w.toFixed(6) + ' ' + h.toFixed(6));
-      }
-      if (!lines.length) { skippedImages++; continue; }
-
-      const safeName = String(img.name || 'image').replace(/[^a-zA-Z0-9._-]+/g, '_');
-      const dot = safeName.lastIndexOf('.');
-      let base = dot > 0 ? safeName.slice(0, dot) : safeName;
-      const ext = dot > 0 ? safeName.slice(dot).toLowerCase() : '.jpg';
-      if (!base) base = 'image';
-      let unique = base;
-      let n = 1;
-      while (usedBases.has(split + '/' + unique)) { unique = base + '_' + n++; }
-      usedBases.add(split + '/' + unique);
-
-      try {
-        const blob = await fetch(img.url).then((r) => r.blob());
-        validItems.push({ split, base: unique, ext, labelText: lines.join('\n'), imgData: new Uint8Array(await blob.arrayBuffer()) });
-      } catch {
-        skippedImages++;
-      }
-    }
-
-    if (!validItems.length) {
-      notify('No valid labeled images to export. Check label names and boxes.');
-      return;
-    }
-    // YOLO needs both train and val; if only one split exists, duplicate into the other.
-    const hasTrain = validItems.some((v) => v.split === 'train');
-    const hasVal = validItems.some((v) => v.split === 'val');
-    const finalItems = [...validItems];
-    if (!hasVal && hasTrain) {
-      for (const v of validItems.filter((x) => x.split === 'train')) finalItems.push({ ...v, split: 'val' });
-    } else if (!hasTrain && hasVal) {
-      for (const v of validItems.filter((x) => x.split === 'val')) finalItems.push({ ...v, split: 'train' });
-    }
-
-    for (const it of finalItems) {
-      files.push({ name: 'labels/' + it.split + '/' + it.base + '.txt', data: new TextEncoder().encode(it.labelText) });
-      files.push({ name: 'images/' + it.split + '/' + it.base + it.ext, data: it.imgData });
-    }
-
-    const zipBlob = makeZip(files);
-    const exportedCount = validItems.length;
-    const skippedMsg = (skippedImages || skippedBoxes) ? ` (skipped ${skippedImages} images, ${skippedBoxes} boxes with mismatched labels)` : '';
-    notify(`Dataset ready: ${exportedCount} images, ${classes.length} labels${skippedMsg}. Downloading zip...`, 5000);
-
-    // Download the dataset zip separately (reliable, no huge base64 in notebook).
-    downloadBlob('yolo-dataset.zip', zipBlob);
-
-    const ipynb = {
-      nbformat: 4,
-      nbformat_minor: 5,
-      metadata: {
-        colab: { name: 'CVLab_YOLO_Train.ipynb' },
-        kernelspec: { name: 'python3', display_name: 'Python 3' },
-      },
-      cells: [
-        {
-          cell_type: 'markdown',
-          metadata: {},
-          source: [
-            '# CV Lab YOLOv8 Train (Local dataset)\n',
-            '1. A file named **yolo-dataset.zip** was downloaded by CV Lab.\n',
-            '2. Run the next cell and upload that **yolo-dataset.zip** when asked.\n',
-            '3. Then click **Runtime -> Run all** (or run cells in order).\n',
-          ],
-        },
-        {
-          cell_type: 'code',
-          metadata: {},
-          execution_count: null,
-          outputs: [],
-          source: ['!pip -q install ultralytics tensorflowjs\n'],
-        },
-        {
-          cell_type: 'code',
-          metadata: {},
-          execution_count: null,
-          outputs: [],
-          source: [
-            'from google.colab import files\n',
-            'import zipfile, os, pathlib\n',
-            'os.makedirs("/content/dataset", exist_ok=True)\n',
-            'print("Upload yolo-dataset.zip downloaded from CV Lab:")\n',
-            'uploaded = files.upload()\n',
-            'zip_name = next((n for n in uploaded.keys() if n.endswith(".zip")), None)\n',
-            'if not zip_name:\n',
-            '    raise SystemExit("No .zip file uploaded. Please upload yolo-dataset.zip")\n',
-            'with zipfile.ZipFile("/content/" + zip_name) as z:\n',
-            '    z.extractall("/content/dataset")\n',
-            'print("Dataset ready:", os.listdir("/content/dataset"))\n',
-            '# Fix double-extension labels like apple.jpeg.txt -> apple.txt\n',
-            'for lbl_dir in ["/content/dataset/labels/train", "/content/dataset/labels/val", "/content/dataset/labels"]:\n',
-            '    if not os.path.isdir(lbl_dir):\n',
-            '        continue\n',
-            '    for fn in os.listdir(lbl_dir):\n',
-            '        if fn.endswith(".txt") and fn.count(".") > 1:\n',
-            '            base = fn.rsplit(".", 2)[0]  # apple.jpeg.txt -> apple\n',
-            '            src = os.path.join(lbl_dir, fn)\n',
-            '            dst = os.path.join(lbl_dir, base + ".txt")\n',
-            '            if not os.path.exists(dst):\n',
-            '                os.rename(src, dst)\n',
-            '                print("Renamed label:", fn, "->", base + ".txt")\n',
-            'for root, dirs, fs_ in os.walk("/content/dataset"):\n',
-            '    print(root, "files:", len(fs_))\n',
-          ],
-        },
-        {
-          cell_type: 'code',
-          metadata: {},
-          execution_count: null,
-          outputs: [],
-          source: [
-            'import pathlib\n',
-            'dataset_yaml = r"""' + yaml + '"""\n',
-            'pathlib.Path("/content/dataset/dataset.yaml").write_text(dataset_yaml)\n',
-            'print(dataset_yaml)\n',
-          ],
-        },
-        {
-          cell_type: 'code',
-          metadata: {},
-          execution_count: null,
-          outputs: [],
-          source: [
-            'from ultralytics import YOLO\n',
-            'model = YOLO("yolov8n.pt")\n',
-            'results = model.train(data="/content/dataset/dataset.yaml", epochs=50, imgsz=640)\n',
-            'print(results)\n',
-          ],
-        },
-        {
-          cell_type: 'code',
-          metadata: {},
-          execution_count: null,
-          outputs: [],
-          source: [
-            'from ultralytics import YOLO\n',
-            'from google.colab import files\n',
-            'import shutil, glob, os, subprocess, sys, zipfile\n',
-            'weights = "/content/runs/detect/train/weights/best.pt"\n',
-            'print("Weights:", os.listdir("/content/runs/detect/train/weights"))\n',
-            'model = YOLO(weights)\n',
-            'out_dir = None\n',
-            'try:\n',
-            '    res = model.export(format="tfjs")\n',
-            '    print("Export result:", res)\n',
-            '    if isinstance(res, str) and os.path.isdir(res): out_dir = res\n',
-            '    elif isinstance(res, str) and os.path.isfile(res): out_dir = os.path.dirname(res)\n',
-            'except Exception as e:\n',
-            '    print("TFJS export failed:", e)\n',
-            'if not out_dir or not os.path.exists(os.path.join(out_dir, "model.json")):\n',
-            '    try:\n',
-            '        model.export(format="saved_model")\n',
-            '    except Exception as e:\n',
-            '        print("saved_model export failed:", e)\n',
-            '    sm = glob.glob("/content/runs/detect/train/weights/*_saved_model") + glob.glob("/content/runs/detect/train/**/*_saved_model", recursive=True)\n',
-            '    print("SavedModel candidates:", sm)\n',
-            '    if sm:\n',
-            '        os.makedirs("/content/tfjs_out", exist_ok=True)\n',
-            '        subprocess.check_call([sys.executable, "-m", "tensorflowjs.converters.converter", "--input_format=tf_saved_model", "--output_format=tfjs_graph_model", "--signature_name=serving_default", sm[0], "/content/tfjs_out"])\n',
-            '        out_dir = "/content/tfjs_out"\n',
-            'if not out_dir or not os.path.exists(os.path.join(out_dir, "model.json")):\n',
-            '    cands = glob.glob("/content/**/model.json", recursive=True)\n',
-            '    print("model.json candidates:", cands)\n',
-            '    cands = sorted(cands, key=lambda p: (0 if "/runs/detect/" in p else 1, len(p)))\n',
-            '    if cands: out_dir = os.path.dirname(cands[0])\n',
-            'print("Output dir:", out_dir)\n',
-            'if not out_dir or not os.path.exists(os.path.join(out_dir, "model.json")):\n',
-            '    for root, dirs, fs_ in os.walk("/content/runs"):\n',
-            '        for f in fs_:\n',
-            '            print(os.path.join(root, f))\n',
-            '    raise SystemExit("model.json not found. See file list above.")\n',
-            'model_files = [f for f in os.listdir(out_dir) if f == "model.json" or f.endswith(".bin")]\n',
-            'print("Model files:", model_files)\n',
-            'zip_path = shutil.make_archive("/content/cvlab-tfjs-model", "zip", out_dir)\n',
-            'with zipfile.ZipFile(zip_path) as z: print("ZIP contents:", z.namelist())\n',
-            'files.download(zip_path)\n',
-            'print("Done. Extract and upload model.json + .bin files back into CV Lab > Object > Train YOLO > Upload trained TFJS model")\n',
-          ],
-        },
-      ],
-    };
-    downloadBlob(
-      'CVLab_YOLO_Train.ipynb',
-      new Blob([JSON.stringify(ipynb, null, 2)], { type: 'application/x-ipynb+json' }),
-    );
-    window.open('https://colab.research.google.com/', '_blank', 'noopener');
-    notify(
-      'Downloaded yolo-dataset.zip and Colab notebook. In Colab: open the notebook, upload the zip when asked, then Run all.',
-      7000,
-    );
-  }
-
-  async function exportDataset() {
-    if (!images.length) {
-      notify('Add images first');
-      return;
-    }
-    const totalBoxes = images.reduce((n, img) => n + img.boxes.length, 0);
-    if (totalBoxes === 0) {
-      notify('Draw at least one box on an image before exporting.');
-      return;
-    }
-
-    const classes = labels.map((c) => String(c || '').trim()).filter(Boolean);
-    if (!classes.length) { notify('Add at least one label name.'); return; }
-    const classIndex = new Map(classes.map((c, idx) => [c.toLowerCase(), idx]));
-    const files: Array<{ name: string; data: Uint8Array }> = [];
-    files.push({ name: 'classes.txt', data: new TextEncoder().encode(classes.join('\n')) });
-
-    type ValidItem = { split: 'train' | 'val'; base: string; ext: string; labelText: string; imgData: Uint8Array };
-    const validItems: ValidItem[] = [];
-    let skippedBoxes = 0;
-    let skippedImages = 0;
-    const usedBases = new Set<string>();
-
-    for (let idx = 0; idx < images.length; idx++) {
-      const img = images[idx];
-      const split: 'train' | 'val' = images.length > 1 && idx >= Math.max(1, Math.floor(images.length * 0.8)) ? 'val' : 'train';
-      const lines: string[] = [];
-      for (const b of img.boxes) {
-        const labelName = String(b.label || '').trim().toLowerCase();
-        const ci = classIndex.has(labelName) ? (classIndex.get(labelName) as number) : -1;
-        if (ci < 0) { skippedBoxes++; continue; }
-        const w = Math.min(1, Math.max(0, b.w));
-        const h = Math.min(1, Math.max(0, b.h));
-        const cx = Math.min(1, Math.max(0, b.x + w / 2));
-        const cy = Math.min(1, Math.max(0, b.y + h / 2));
-        if (w <= 0 || h <= 0) { skippedBoxes++; continue; }
-        lines.push(ci + ' ' + cx.toFixed(6) + ' ' + cy.toFixed(6) + ' ' + w.toFixed(6) + ' ' + h.toFixed(6));
-      }
-      if (!lines.length) { skippedImages++; continue; }
-
-      const safeName = String(img.name || 'image').replace(/[^a-zA-Z0-9._-]+/g, '_');
-      const dot = safeName.lastIndexOf('.');
-      let base = dot > 0 ? safeName.slice(0, dot) : safeName;
-      const ext = dot > 0 ? safeName.slice(dot).toLowerCase() : '.jpg';
-      if (!base) base = 'image';
-      let unique = base;
-      let n = 1;
-      while (usedBases.has(split + '/' + unique)) { unique = base + '_' + n++; }
-      usedBases.add(split + '/' + unique);
-
-      try {
-        const blob = await fetch(img.url).then((r) => r.blob());
-        validItems.push({ split, base: unique, ext, labelText: lines.join('\n'), imgData: new Uint8Array(await blob.arrayBuffer()) });
-      } catch {
-        skippedImages++;
-      }
-    }
-
-    if (!validItems.length) {
-      notify('No valid labeled images to export. Check label names and boxes.');
-      return;
-    }
-    const hasTrain = validItems.some((v) => v.split === 'train');
-    const hasVal = validItems.some((v) => v.split === 'val');
-    const finalItems = [...validItems];
-    if (!hasVal && hasTrain) {
-      for (const v of validItems.filter((x) => x.split === 'train')) finalItems.push({ ...v, split: 'val' });
-    } else if (!hasTrain && hasVal) {
-      for (const v of validItems.filter((x) => x.split === 'val')) finalItems.push({ ...v, split: 'train' });
-    }
-    for (const it of finalItems) {
-      files.push({ name: `labels/${it.split}/${it.base}.txt`, data: new TextEncoder().encode(it.labelText) });
-      files.push({ name: `images/${it.split}/${it.base}${it.ext}`, data: it.imgData });
-    }
-
-    const anyWin = window as any;
-    if (anyWin.showDirectoryPicker) {
-      try {
-        const root = await anyWin.showDirectoryPicker({ mode: 'readwrite' });
-        const imagesRoot = await root.getDirectoryHandle('images', { create: true });
-        const labelsRoot = await root.getDirectoryHandle('labels', { create: true });
-        const imgTrain = await imagesRoot.getDirectoryHandle('train', { create: true });
-        const imgVal = await imagesRoot.getDirectoryHandle('val', { create: true });
-        const lblTrain = await labelsRoot.getDirectoryHandle('train', { create: true });
-        const lblVal = await labelsRoot.getDirectoryHandle('val', { create: true });
-        const write = async (dir: any, name: string, data: Uint8Array) => {
-          const h = await dir.getFileHandle(name, { create: true });
-          const w = await h.createWritable();
-          await w.write(data as BlobPart);
-          await w.close();
-        };
-        await write(root, 'classes.txt', new TextEncoder().encode(classes.join('\n')));
-        for (const it of finalItems) {
-          const imgDir = it.split === 'val' ? imgVal : imgTrain;
-          const lblDir = it.split === 'val' ? lblVal : lblTrain;
-          await write(lblDir, it.base + '.txt', new TextEncoder().encode(it.labelText));
-          await write(imgDir, it.base + it.ext, it.imgData);
-        }
-        notify(`Dataset saved (${validItems.length} images, ${classes.length} labels).`);
+    try {
+      const pyRes = await fetch('/__cvlab/train/python').then((r) => r.json()).catch(() => ({ ok: false }));
+      if (!pyRes?.ok) {
+        setTrainBusy(false);
+        setTrainProgress(0);
+        setTrainMsg('');
+        notify('Python 3.10+ is not installed. Please install Python, then try again.', 8000);
         return;
-      } catch {
-        // user cancelled or not supported; fall back
       }
-    }
 
-    downloadBlob('yolo-dataset.zip', makeZip(files));
-    const skippedMsg = (skippedImages || skippedBoxes) ? ` Skipped ${skippedImages} images / ${skippedBoxes} mismatched boxes.` : '';
-    notify(`Downloaded yolo-dataset.zip (${validItems.length} images, ${classes.length} labels).${skippedMsg}`, 6000);
+      setTrainProgress(8);
+      setTrainMsg('Preparing dataset...');
+      const classes = labels.map((c) => String(c || '').trim()).filter(Boolean);
+      if (!classes.length) { throw new Error('Add at least one label name.'); }
+      const classIndex = new Map(classes.map((c, idx) => [c.toLowerCase(), idx]));
+      const files: Array<{ name: string; data: Uint8Array }> = [];
+      files.push({ name: 'classes.txt', data: new TextEncoder().encode(classes.join('\n')) });
+
+      type ValidItem = { split: 'train' | 'val'; base: string; ext: string; labelText: string; imgData: Uint8Array };
+      const validItems: ValidItem[] = [];
+      const usedBases = new Set<string>();
+      for (let idx = 0; idx < images.length; idx++) {
+        const img = images[idx];
+        const split: 'train' | 'val' = images.length > 1 && idx >= Math.max(1, Math.floor(images.length * 0.8)) ? 'val' : 'train';
+        const lines: string[] = [];
+        for (const b of img.boxes) {
+          const labelName = String(b.label || '').trim().toLowerCase();
+          const ci = classIndex.has(labelName) ? (classIndex.get(labelName) as number) : -1;
+          if (ci < 0) continue;
+          const w = Math.min(1, Math.max(0, b.w));
+          const h = Math.min(1, Math.max(0, b.h));
+          const cx = Math.min(1, Math.max(0, b.x + w / 2));
+          const cy = Math.min(1, Math.max(0, b.y + h / 2));
+          if (w <= 0 || h <= 0) continue;
+          lines.push(ci + ' ' + cx.toFixed(6) + ' ' + cy.toFixed(6) + ' ' + w.toFixed(6) + ' ' + h.toFixed(6));
+        }
+        if (!lines.length) continue;
+        const safeName = String(img.name || 'image').replace(/[^a-zA-Z0-9._-]+/g, '_');
+        const dot = safeName.lastIndexOf('.');
+        let base = dot > 0 ? safeName.slice(0, dot) : safeName;
+        const ext = dot > 0 ? safeName.slice(dot).toLowerCase() : '.jpg';
+        if (!base) base = 'image';
+        let unique = base; let n = 1;
+        while (usedBases.has(split + '/' + unique)) { unique = base + '_' + n++; }
+        usedBases.add(split + '/' + unique);
+        try {
+          const blob = await fetch(img.url).then((r) => r.blob());
+          validItems.push({ split, base: unique, ext, labelText: lines.join('\n'), imgData: new Uint8Array(await blob.arrayBuffer()) });
+        } catch {}
+      }
+      if (!validItems.length) throw new Error('No valid labeled images found. Check labels and boxes.');
+
+      const hasTrain = validItems.some((v) => v.split === 'train');
+      const hasVal = validItems.some((v) => v.split === 'val');
+      const finalItems = [...validItems];
+      if (!hasVal && hasTrain) for (const v of validItems.filter((x) => x.split === 'train')) finalItems.push({ ...v, split: 'val' });
+      else if (!hasTrain && hasVal) for (const v of validItems.filter((x) => x.split === 'val')) finalItems.push({ ...v, split: 'train' });
+      for (const it of finalItems) {
+        files.push({ name: `labels/${it.split}/${it.base}.txt`, data: new TextEncoder().encode(it.labelText) });
+        files.push({ name: `images/${it.split}/${it.base}${it.ext}`, data: it.imgData });
+      }
+
+      const zipBlob = makeZip(files);
+      const zipBytes = new Uint8Array(await zipBlob.arrayBuffer());
+      let binary = '';
+      const chunk = 0x8000;
+      for (let i = 0; i < zipBytes.length; i += chunk) binary += String.fromCharCode(...zipBytes.subarray(i, i + chunk));
+      const zipBase64 = btoa(binary);
+
+      setTrainProgress(12);
+      setTrainMsg('Starting local training...');
+      const modelName = (labels[0] || 'my-yolo-model').toString().trim().replace(/[^a-zA-Z0-9._-]+/g, '-').replace(/^-+|-+$/g, '') || 'my-yolo-model';
+      const startRes = await fetch('/__cvlab/train/start', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ zipBase64, modelName, epochs: 30, imgsz: 640 }),
+      }).then((r) => r.json());
+      if (!startRes?.ok) {
+        const msg = startRes?.message || startRes?.error || 'Could not start local training.';
+        if (startRes?.error === 'PYTHON_NOT_FOUND') {
+          notify('Python 3.10+ is not installed. Please install Python, then try again.', 8000);
+          setTrainBusy(false); setTrainProgress(0); setTrainMsg('');
+          return;
+        }
+        throw new Error(msg);
+      }
+
+      const jobId = startRes.jobId;
+      for (;;) {
+        await new Promise((r) => setTimeout(r, 1500));
+        const stRes = await fetch(`/__cvlab/train/status?job=${encodeURIComponent(jobId)}`).then((r) => r.json()).catch(() => null);
+        const st = stRes?.status;
+        if (!st) continue;
+        setTrainProgress(Math.max(12, Math.min(100, Number(st.progress) || 0)));
+        setTrainMsg(String(st.message || 'Working...'));
+        if (st.stage === 'done') {
+          setTrainProgress(100);
+          setTrainMsg(String(st.message || 'Model ready.'));
+          notify(String(st.message || 'Model ready. model.json + .bin saved.'), 7000);
+          break;
+        }
+        if (st.stage === 'error') {
+          throw new Error(String(st.message || 'Training failed.'));
+        }
+      }
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      setTrainMsg(msg);
+      notify(msg, 8000);
+    } finally {
+      setTrainBusy(false);
+    }
   }
 
   if (!show) return null;
@@ -856,22 +625,27 @@ export function YoloTrainer() {
             />
           </label>
           <button
-            style={btn}
+            style={primary}
+            disabled={trainBusy}
             onClick={() => {
-              void exportDataset();
+              void createLocalModel();
             }}
           >
-            Download YOLO dataset
-          </button>
-          <button
-            style={btn}
-            onClick={() => {
-              void openColabTrainer();
-            }}
-          >
-            Open Colab trainer
+            {trainBusy ? 'Creating model...' : 'Create model (model.json + .bin)'}
           </button>
         </div>
+
+        {(trainBusy || trainMsg) && (
+          <div style={{ marginBottom: 10, background: '#fff', border: '1px solid #e7e5e4', borderRadius: 10, padding: '10px 12px' }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', gap: 10, marginBottom: 6, fontSize: 13, color: '#44403c' }}>
+              <span>{trainMsg || 'Working...'}</span>
+              <span style={{ fontWeight: 700 }}>{Math.round(trainProgress)}%</span>
+            </div>
+            <div style={{ height: 10, background: '#e7e5e4', borderRadius: 999, overflow: 'hidden' }}>
+              <div style={{ width: `${Math.max(0, Math.min(100, trainProgress))}%`, height: '100%', background: '#0f766e', transition: 'width .3s ease' }} />
+            </div>
+          </div>
+        )}
 
         <div
           style={{
@@ -1080,4 +854,6 @@ export function YoloTrainer() {
     </div>
   );
 }
+
+
 

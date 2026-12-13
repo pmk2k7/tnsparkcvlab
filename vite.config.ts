@@ -1,8 +1,9 @@
-import { fileURLToPath } from 'node:url';
+﻿import { fileURLToPath } from 'node:url';
 import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 import fs from 'node:fs';
 import path from 'node:path';
+import { spawn, spawnSync } from 'node:child_process';
 
 function readJson(file) {
   try {
@@ -62,6 +63,109 @@ function removeFromModelIndex(modelsRoot, folder) {
   );
   writeJson(indexPath, { generated: new Date().toISOString(), models });
   return models;
+}
+
+import { spawn, spawnSync } from 'node:child_process';
+
+function findPython() {
+  const candidates = process.platform === 'win32'
+    ? [['py', ['-3', '--version']], ['python', ['--version']], ['python3', ['--version']]]
+    : [['python3', ['--version']], ['python', ['--version']]];
+  for (const [cmd, args] of candidates) {
+    const r = spawnSync(cmd, args, { encoding: 'utf8', windowsHide: true });
+    if (r.status === 0) {
+      const out = ((r.stdout || '') + (r.stderr || '')).trim();
+      // return command to run
+      if (cmd === 'py') return { cmd: 'py', prefix: ['-3'], version: out };
+      return { cmd, prefix: [], version: out };
+    }
+  }
+  return null;
+}
+
+function localTrainPlugin() {
+  const jobs = new Map();
+  return {
+    name: 'cvlab-local-train',
+    configureServer(server) {
+      const root = process.cwd();
+      const jobsRoot = path.join(root, 'trainer', 'jobs');
+
+      server.middlewares.use('/__cvlab/train/python', (_req, res) => {
+        const py = findPython();
+        res.setHeader('Content-Type', 'application/json');
+        res.end(JSON.stringify(py ? { ok: true, version: py.version } : { ok: false }));
+      });
+
+      server.middlewares.use('/__cvlab/train/status', (req, res) => {
+        const url = new URL(req.url || '', 'http://local');
+        const jobId = String(url.searchParams.get('job') || '');
+        const statusPath = path.join(jobsRoot, jobId, 'status.json');
+        res.setHeader('Content-Type', 'application/json');
+        try {
+          const status = readJson(statusPath) || { stage: 'unknown', progress: 0, message: 'Waiting...' };
+          res.end(JSON.stringify({ ok: true, jobId, status }));
+        } catch (err) {
+          res.statusCode = 404;
+          res.end(JSON.stringify({ ok: false, error: err instanceof Error ? err.message : String(err) }));
+        }
+      });
+
+      server.middlewares.use('/__cvlab/train/start', (req, res) => {
+        if (req.method !== 'POST') {
+          res.statusCode = 405; res.end('Method not allowed'); return;
+        }
+        let body = '';
+        req.on('data', (c) => { body += c; if (body.length > 120 * 1024 * 1024) req.destroy(); });
+        req.on('end', () => {
+          try {
+            const payload = JSON.parse(body || '{}');
+            const py = findPython();
+            if (!py) {
+              res.statusCode = 400;
+              res.setHeader('Content-Type', 'application/json');
+              res.end(JSON.stringify({ ok: false, error: 'PYTHON_NOT_FOUND', message: 'Python 3.10+ is not installed. Please install Python and try again.' }));
+              return;
+            }
+            const modelName = sanitizeFolder(payload.modelName || 'my-yolo-model');
+            const epochs = Math.max(1, Math.min(300, Number(payload.epochs) || 30));
+            const imgsz = Math.max(320, Math.min(1280, Number(payload.imgsz) || 640));
+            const zipData = String(payload.zipBase64 || '');
+            if (!zipData) throw new Error('Dataset zip is missing.');
+
+            const jobId = `${Date.now()}-${Math.random().toString(36).slice(2,8)}`;
+            const jobDir = path.join(jobsRoot, jobId);
+            fs.mkdirSync(jobDir, { recursive: true });
+            const zipPath = path.join(jobDir, 'dataset.zip');
+            fs.writeFileSync(zipPath, Buffer.from(zipData, 'base64'));
+            writeJson(path.join(jobDir, 'status.json'), { stage: 'queued', progress: 2, message: 'Starting local training...' });
+
+            const script = path.join(root, 'trainer', 'train_local.py');
+            const args = [...py.prefix, script, '--zip', zipPath, '--job-dir', jobDir, '--models-root', path.join(root, 'public', 'models'), '--model-name', modelName, '--epochs', String(epochs), '--imgsz', String(imgsz)];
+            const child = spawn(py.cmd, args, { cwd: root, windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] });
+            const logPath = path.join(jobDir, 'runner.log');
+            const append = (chunk) => { try { fs.appendFileSync(logPath, chunk.toString()); } catch {} };
+            child.stdout?.on('data', append);
+            child.stderr?.on('data', append);
+            child.on('close', (code) => {
+              const st = readJson(path.join(jobDir, 'status.json')) || {};
+              if (code !== 0 && st.stage !== 'done') {
+                writeJson(path.join(jobDir, 'status.json'), { ...st, stage: 'error', progress: 100, message: st.message || `Training failed (exit ${code}).` });
+              }
+            });
+            jobs.set(jobId, { pid: child.pid, jobDir });
+
+            res.setHeader('Content-Type', 'application/json');
+            res.end(JSON.stringify({ ok: true, jobId }));
+          } catch (err) {
+            res.statusCode = 400;
+            res.setHeader('Content-Type', 'application/json');
+            res.end(JSON.stringify({ ok: false, error: err instanceof Error ? err.message : String(err) }));
+          }
+        });
+      });
+    },
+  };
 }
 
 function localModelsPlugin() {
@@ -150,7 +254,7 @@ function localModelsPlugin() {
 
 export default defineConfig({
   base: './',
-  plugins: [react(), localModelsPlugin()],
+  plugins: [react(), localModelsPlugin(), localTrainPlugin()],
   build: {
     target: 'es2022',
     chunkSizeWarningLimit: 2000,
@@ -162,3 +266,4 @@ export default defineConfig({
     },
   },
 });
+
