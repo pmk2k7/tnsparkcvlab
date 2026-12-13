@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+﻿import React, { useEffect, useRef, useState } from 'react';
 import { useLab } from '../lib/store';
 
 type Box = { x: number; y: number; w: number; h: number; label: string; color: string };
@@ -419,15 +419,23 @@ export function YoloTrainer() {
       notify('Add images and draw boxes first');
       return;
     }
+    const totalBoxes = images.reduce((n, img) => n + img.boxes.length, 0);
+    if (totalBoxes === 0) {
+      notify('Draw at least one box on an image before training.');
+      return;
+    }
     notify('Preparing dataset + Colab notebook...');
     const classes = labels;
-    const names = classes.map((c, i) => '  ' + i + ': ' + String(c).replace(/:/g, ' ')).join('\n');
-    const yaml = 'path: /content/dataset\ntrain: images\nval: images\nnames:\n' + names + '\n';
+    const names = classes.map((c, i) => '  ' + i + ': ' + String(c).replace(/:/g, ' ')).join('\\n');
+    const yaml = 'path: /content/dataset\\ntrain: images/train\\nval: images/val\\nnames:\\n' + names + '\\n';
 
-    // Build dataset zip and embed as base64 so Colab has everything automatically.
+    // Build dataset zip (images + labels + classes.txt) with train/val split.
     const files: Array<{ name: string; data: Uint8Array }> = [];
-    files.push({ name: 'classes.txt', data: new TextEncoder().encode(classes.join('\n')) });
-    for (const img of images) {
+    files.push({ name: 'classes.txt', data: new TextEncoder().encode(classes.join('\\n')) });
+    const splitAt = Math.max(1, Math.floor(images.length * 0.8));
+    for (let idx = 0; idx < images.length; idx++) {
+      const img = images[idx];
+      const split = images.length > 1 && idx >= splitAt ? 'val' : 'train';
       const lines = img.boxes.map((b) => {
         const ci = Math.max(0, classes.indexOf(b.label));
         const cx = b.x + b.w / 2;
@@ -444,21 +452,20 @@ export function YoloTrainer() {
           b.h.toFixed(6)
         );
       });
-      const base = img.name.replace(/\.[^.]+$/, '');
+      const safeName = img.name.replace(/[^a-zA-Z0-9._-]+/g, '_');
+      const base = safeName.replace(/\\.[^.]+$/, '');
       files.push({
-        name: 'labels/' + base + '.txt',
-        data: new TextEncoder().encode(lines.join('\n')),
+        name: 'labels/' + split + '/' + base + '.txt',
+        data: new TextEncoder().encode(lines.join('\\n')),
       });
       const blob = await fetch(img.url).then((r) => r.blob());
-      files.push({ name: 'images/' + img.name, data: new Uint8Array(await blob.arrayBuffer()) });
+      const ext = safeName.includes('.') ? '' : '.jpg';
+      files.push({ name: 'images/' + split + '/' + base + ext, data: new Uint8Array(await blob.arrayBuffer()) });
     }
     const zipBlob = makeZip(files);
-    const zipBytes = new Uint8Array(await zipBlob.arrayBuffer());
-    let binary = '';
-    const chunk = 0x8000;
-    for (let i = 0; i < zipBytes.length; i += chunk)
-      binary += String.fromCharCode(...zipBytes.subarray(i, i + chunk));
-    const zipB64 = btoa(binary);
+
+    // Download the dataset zip separately (reliable, no huge base64 in notebook).
+    downloadBlob('yolo-dataset.zip', zipBlob);
 
     const ipynb = {
       nbformat: 4,
@@ -472,9 +479,10 @@ export function YoloTrainer() {
           cell_type: 'markdown',
           metadata: {},
           source: [
-            '# CV Lab YOLOv8 Train\n',
-            'Dataset is embedded in this notebook (sent from CV Lab).\n',
-            'Click **Runtime -> Run all**.\n',
+            '# CV Lab YOLOv8 Train (Local dataset)\\n',
+            '1. A file named **yolo-dataset.zip** was downloaded by CV Lab.\\n',
+            '2. Run the next cell and upload that **yolo-dataset.zip** when asked.\\n',
+            '3. Then click **Runtime -> Run all** (or run cells in order).\\n',
           ],
         },
         {
@@ -482,7 +490,7 @@ export function YoloTrainer() {
           metadata: {},
           execution_count: null,
           outputs: [],
-          source: ['!pip -q install ultralytics tensorflowjs\n'],
+          source: ['!pip -q install ultralytics tensorflowjs\\n'],
         },
         {
           cell_type: 'code',
@@ -490,39 +498,19 @@ export function YoloTrainer() {
           execution_count: null,
           outputs: [],
           source: [
-            'import base64, zipfile, os, pathlib\n',
-            'os.makedirs("/content/dataset", exist_ok=True)\n',
-            'zip_b64 = """' + zipB64 + '"""\n',
-            'zip_path = "/content/dataset/yolo-dataset.zip"\n',
-            'with open(zip_path, "wb") as f:\n',
-            '    f.write(base64.b64decode(zip_b64))\n',
-            'with zipfile.ZipFile(zip_path) as z:\n',
-            '    z.extractall("/content/dataset")\n',
-            'print("Dataset ready:", os.listdir("/content/dataset"))\n',
-          ],
-        },
-        {
-          cell_type: 'code',
-          metadata: {},
-          execution_count: null,
-          outputs: [],
-          source: [
-            'import pathlib\n',
-            'dataset_yaml = r"""' + yaml + '"""\n',
-            'pathlib.Path("/content/dataset/dataset.yaml").write_text(dataset_yaml)\n',
-            'print(dataset_yaml)\n',
-          ],
-        },
-        {
-          cell_type: 'code',
-          metadata: {},
-          execution_count: null,
-          outputs: [],
-          source: [
-            'from ultralytics import YOLO\n',
-            'model = YOLO("yolov8n.pt")\n',
-            'results = model.train(data="/content/dataset/dataset.yaml", epochs=50, imgsz=640)\n',
-            'print(results)\n',
+            'from google.colab import files\\n',
+            'import zipfile, os, pathlib\\n',
+            'os.makedirs("/content/dataset", exist_ok=True)\\n',
+            'print("Upload yolo-dataset.zip downloaded from CV Lab:")\\n',
+            'uploaded = files.upload()\\n',
+            'zip_name = next((n for n in uploaded.keys() if n.endswith(".zip")), None)\\n',
+            'if not zip_name:\\n',
+            '    raise SystemExit("No .zip file uploaded. Please upload yolo-dataset.zip")\\n',
+            'with zipfile.ZipFile("/content/" + zip_name) as z:\\n',
+            '    z.extractall("/content/dataset")\\n',
+            'print("Dataset ready:", os.listdir("/content/dataset"))\\n',
+            'for root, dirs, fs in os.walk("/content/dataset"):\\n',
+            '    print(root, "images/files:", len(fs))\\n',
           ],
         },
         {
@@ -531,40 +519,66 @@ export function YoloTrainer() {
           execution_count: null,
           outputs: [],
           source: [
-            'from ultralytics import YOLO\n',
-            'from google.colab import files\n',
-            'import shutil, glob, os, subprocess, sys\n',
-            'weights = "/content/runs/detect/train/weights/best.pt"\n',
-            'print("Weights dir:", os.listdir("/content/runs/detect/train/weights"))\n',
-            'model = YOLO(weights)\n',
-            'try:\n',
-            '    export_result = model.export(format="tfjs")\n',
-            '    print("Export result:", export_result)\n',
-            'except Exception as e:\n',
-            '    print("TFJS export error:", e)\n',
-            '    # fallback: export saved_model then convert\n',
-            '    model.export(format="saved_model")\n',
-            '    sm = glob.glob("/content/runs/detect/train/weights/*_saved_model")\n',
-            '    if sm:\n',
-            '        os.makedirs("/content/tfjs_out", exist_ok=True)\n',
-            '        subprocess.check_call([sys.executable, "-m", "tensorflowjs.converters.converter", "--input_format=tf_saved_model", "--output_format=tfjs_graph_model", sm[0], "/content/tfjs_out"])\n',
-            'candidates = []\n',
-            'candidates += glob.glob("/content/runs/detect/train/weights/*_web_model")\n',
-            'candidates += glob.glob("/content/runs/detect/train/weights/*web_model*")\n',
-            'candidates += glob.glob("/content/runs/detect/train/weights/*tfjs*")\n',
-            'candidates += [p for p in glob.glob("/content/runs/detect/train/weights/*") if os.path.isdir(p) and "model.json" in os.listdir(p)]\n',
-            'if os.path.isdir("/content/tfjs_out") and os.path.exists("/content/tfjs_out/model.json"):\n',
-            '    candidates.insert(0, "/content/tfjs_out")\n',
-            'out = candidates[0] if candidates else None\n',
-            'print("Candidates:", candidates)\n',
-            'if out is None:\n',
-            '    print("No TFJS model folder found. Files:", glob.glob("/content/runs/detect/train/weights/*"))\n',
-            '    raise SystemExit("TFJS export did not produce model.json/bin files")\n',
-            'print("Packaging:", out)\n',
-            'print("Files:", os.listdir(out))\n',
-            'zip_path = shutil.make_archive("/content/cvlab-tfjs-model", "zip", out)\n',
-            'files.download(zip_path)\n',
-            'print("Done. Upload extracted model.json + .bin files back into CV Lab > Object > Train YOLO > Upload trained TFJS model")\n',
+            'import pathlib\\n',
+            'dataset_yaml = r"""' + yaml + '"""\\n',
+            'pathlib.Path("/content/dataset/dataset.yaml").write_text(dataset_yaml)\\n',
+            'print(dataset_yaml)\\n',
+          ],
+        },
+        {
+          cell_type: 'code',
+          metadata: {},
+          execution_count: null,
+          outputs: [],
+          source: [
+            'from ultralytics import YOLO\\n',
+            'model = YOLO("yolov8n.pt")\\n',
+            'results = model.train(data="/content/dataset/dataset.yaml", epochs=50, imgsz=640)\\n',
+            'print(results)\\n',
+          ],
+        },
+        {
+          cell_type: 'code',
+          metadata: {},
+          execution_count: null,
+          outputs: [],
+          source: [
+            'from ultralytics import YOLO\\n',
+            'from google.colab import files\\n',
+            'import shutil, glob, os, subprocess, sys\\n',
+            'weights = "/content/runs/detect/train/weights/best.pt"\\n',
+            'print("Weights dir:", os.listdir("/content/runs/detect/train/weights"))\\n',
+            'model = YOLO(weights)\\n',
+            'try:\\n',
+            '    export_result = model.export(format="tfjs")\\n',
+            '    print("Export result:", export_result)\\n',
+            'except Exception as e:\\n',
+            '    print("TFJS export error:", e)\\n',
+            '    model.export(format="saved_model")\\n',
+            '    sm = glob.glob("/content/runs/detect/train/weights/*_saved_model")\\n',
+            '    if sm:\\n',
+            '        os.makedirs("/content/tfjs_out", exist_ok=True)\\n',
+            '        subprocess.check_call([sys.executable, "-m", "tensorflowjs.converters.converter", "--input_format=tf_saved_model", "--output_format=tfjs_graph_model", sm[0], "/content/tfjs_out"])\\n',
+            'candidates = []\\n',
+            'candidates += glob.glob("/content/runs/detect/train/weights/*_web_model")\\n',
+            'candidates += glob.glob("/content/runs/detect/train/weights/*web_model*")\\n',
+            'candidates += glob.glob("/content/runs/detect/train/weights/*tfjs*")\\n',
+            'candidates += [p for p in glob.glob("/content/runs/detect/train/weights/*") if os.path.isdir(p) and "model.json" in os.listdir(p)]\\n',
+            'if os.path.isdir("/content/tfjs_out") and os.path.exists("/content/tfjs_out/model.json"):\\n',
+            '    candidates.insert(0, "/content/tfjs_out")\\n',
+            'out = candidates[0] if candidates else None\\n',
+            'print("Candidates:", candidates)\\n',
+            'if out is None:\\n',
+            '    print("No TFJS model folder found. Files:", glob.glob("/content/runs/detect/train/weights/*"))\\n',
+            '    raise SystemExit("TFJS export did not produce model.json/bin files")\\n',
+            'model_files = [f for f in os.listdir(out) if f == "model.json" or f.endswith(".bin")]\\n',
+            'if not model_files:\\n',
+            '    raise SystemExit("TFJS folder is empty: " + out)\\n',
+            'print("Packaging:", out)\\n',
+            'print("Files:", model_files)\\n',
+            'zip_path = shutil.make_archive("/content/cvlab-tfjs-model", "zip", out)\\n',
+            'files.download(zip_path)\\n',
+            'print("Done. Upload extracted model.json + .bin files back into CV Lab > Object > Train YOLO > Upload trained TFJS model")\\n',
           ],
         },
       ],
@@ -575,7 +589,8 @@ export function YoloTrainer() {
     );
     window.open('https://colab.research.google.com/', '_blank', 'noopener');
     notify(
-      'Notebook downloaded with dataset embedded. In Colab: upload notebook and click Run all.',
+      'Downloaded yolo-dataset.zip and Colab notebook. In Colab: open the notebook, upload the zip when asked, then Run all.',
+      7000,
     );
   }
 
@@ -584,23 +599,40 @@ export function YoloTrainer() {
       notify('Add images first');
       return;
     }
+    const totalBoxes = images.reduce((n, img) => n + img.boxes.length, 0);
+    if (totalBoxes === 0) {
+      notify('Draw at least one box on an image before exporting.');
+      return;
+    }
     const classes = labels;
     const files: Array<{ name: string; data: Uint8Array }> = [];
     files.push({ name: 'classes.txt', data: new TextEncoder().encode(classes.join('\n')) });
-    for (const img of images) {
-      const lines = img.boxes.map((b) => {
-        const ci = Math.max(0, classes.indexOf(b.label));
-        const cx = b.x + b.w / 2;
-        const cy = b.y + b.h / 2;
-        return `${ci} ${cx.toFixed(6)} ${cy.toFixed(6)} ${b.w.toFixed(6)} ${b.h.toFixed(6)}`;
-      });
-      const base = img.name.replace(/\.[^.]+$/, '');
-      files.push({
-        name: 'labels/' + base + '.txt',
-        data: new TextEncoder().encode(lines.join('\n')),
-      });
-      const blob = await fetch(img.url).then((r) => r.blob());
-      files.push({ name: 'images/' + img.name, data: new Uint8Array(await blob.arrayBuffer()) });
+    const splitAt = Math.max(1, Math.floor(images.length * 0.8));
+
+    const buildItems = async () => {
+      const items: Array<{ split: 'train' | 'val'; base: string; ext: string; labelText: string; imgData: Uint8Array }> = [];
+      for (let idx = 0; idx < images.length; idx++) {
+        const img = images[idx];
+        const split: 'train' | 'val' = images.length > 1 && idx >= splitAt ? 'val' : 'train';
+        const lines = img.boxes.map((b) => {
+          const ci = Math.max(0, classes.indexOf(b.label));
+          const cx = b.x + b.w / 2;
+          const cy = b.y + b.h / 2;
+          return `${ci} ${cx.toFixed(6)} ${cy.toFixed(6)} ${b.w.toFixed(6)} ${b.h.toFixed(6)}`;
+        });
+        const safeName = img.name.replace(/[^a-zA-Z0-9._-]+/g, '_');
+        const base = safeName.replace(/\.[^.]+$/, '');
+        const ext = safeName.includes('.') ? '' : '.jpg';
+        const blob = await fetch(img.url).then((r) => r.blob());
+        items.push({ split, base, ext, labelText: lines.join('\n'), imgData: new Uint8Array(await blob.arrayBuffer()) });
+      }
+      return items;
+    };
+
+    const items = await buildItems();
+    for (const it of items) {
+      files.push({ name: `labels/${it.split}/${it.base}.txt`, data: new TextEncoder().encode(it.labelText) });
+      files.push({ name: `images/${it.split}/${it.base}${it.ext}`, data: it.imgData });
     }
 
     // Prefer saving to a chosen folder (Chrome/Edge). Fallback: ZIP download.
@@ -608,8 +640,12 @@ export function YoloTrainer() {
     if (anyWin.showDirectoryPicker) {
       try {
         const root = await anyWin.showDirectoryPicker({ mode: 'readwrite' });
-        const imagesDir = await root.getDirectoryHandle('images', { create: true });
-        const labelsDir = await root.getDirectoryHandle('labels', { create: true });
+        const imagesRoot = await root.getDirectoryHandle('images', { create: true });
+        const labelsRoot = await root.getDirectoryHandle('labels', { create: true });
+        const imgTrain = await imagesRoot.getDirectoryHandle('train', { create: true });
+        const imgVal = await imagesRoot.getDirectoryHandle('val', { create: true });
+        const lblTrain = await labelsRoot.getDirectoryHandle('train', { create: true });
+        const lblVal = await labelsRoot.getDirectoryHandle('val', { create: true });
         const write = async (dir: any, name: string, data: Uint8Array) => {
           const h = await dir.getFileHandle(name, { create: true });
           const w = await h.createWritable();
@@ -617,19 +653,13 @@ export function YoloTrainer() {
           await w.close();
         };
         await write(root, 'classes.txt', new TextEncoder().encode(classes.join('\n')));
-        for (const img of images) {
-          const base = img.name.replace(/\.[^.]+$/, '');
-          const lines = img.boxes.map((b) => {
-            const ci = Math.max(0, classes.indexOf(b.label));
-            const cx = b.x + b.w / 2;
-            const cy = b.y + b.h / 2;
-            return `${ci} ${cx.toFixed(6)} ${cy.toFixed(6)} ${b.w.toFixed(6)} ${b.h.toFixed(6)}`;
-          });
-          await write(labelsDir, base + '.txt', new TextEncoder().encode(lines.join('\n')));
-          const blob = await fetch(img.url).then((r) => r.blob());
-          await write(imagesDir, img.name, new Uint8Array(await blob.arrayBuffer()));
+        for (const it of items) {
+          const imgDir = it.split === 'val' ? imgVal : imgTrain;
+          const lblDir = it.split === 'val' ? lblVal : lblTrain;
+          await write(lblDir, it.base + '.txt', new TextEncoder().encode(it.labelText));
+          await write(imgDir, it.base + it.ext, it.imgData);
         }
-        notify('Dataset saved to selected folder (images/, labels/, classes.txt).');
+        notify('Dataset saved to selected folder (images/train|val, labels/train|val, classes.txt).');
         return;
       } catch {
         // user cancelled or not supported; fall back
@@ -638,7 +668,8 @@ export function YoloTrainer() {
 
     downloadBlob('yolo-dataset.zip', makeZip(files));
     notify(
-      'Downloaded yolo-dataset.zip (images/, labels/, classes.txt). Train with Ultralytics YOLOv8, then export TFJS.',
+      `Downloaded yolo-dataset.zip (${images.length} images, ${totalBoxes} boxes). Train with Ultralytics YOLOv8, then export TFJS.`,
+      6000,
     );
   }
 
@@ -958,3 +989,4 @@ export function YoloTrainer() {
     </div>
   );
 }
+
