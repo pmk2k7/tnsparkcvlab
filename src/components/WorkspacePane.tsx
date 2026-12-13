@@ -13,6 +13,7 @@ import {
   serialize,
 } from '../lib/project';
 import { queueProject } from '../lib/pairing';
+import { roiState } from '../lib/roiTracker';
 import { useLab } from '../lib/store';
 
 function decorateToolbox(workspace: Blockly.WorkspaceSvg) {
@@ -125,7 +126,9 @@ export function WorkspacePane() {
     const project = shared ?? readLocal();
     if (project) {
       try {
-        applyProject(workspace, project);
+        // A share link carries its own regions; the local auto-save does not
+        // (the drawn regions are kept in their own storage).
+        applyProject(workspace, project, shared !== null);
         store.setTitle(project.title || 'My vision pipeline');
       } catch {
         workspace.clear();
@@ -142,16 +145,28 @@ export function WorkspacePane() {
     });
 
     let saveTimer = 0;
+    const save = () => {
+      const project = serialize(workspace, useLab.getState().title);
+      saveLocal(project);
+      queueProject(project);
+    };
     const onChange = (event: Blockly.Events.Abstract) => {
       if (event.isUiEvent) return;
       window.clearTimeout(saveTimer);
-      saveTimer = window.setTimeout(() => {
-        const project = serialize(workspace, useLab.getState().title);
-        saveLocal(project);
-        queueProject(project);
-      }, 400);
+      saveTimer = window.setTimeout(save, 400);
     };
     workspace.addChangeListener(onChange);
+
+    // Drawn regions are part of the project file too. Only structural changes
+    // (add / remove / rename / recolour) save; per-frame tracking updates skip.
+    let lastRois = JSON.stringify(roiState.toJSON());
+    const unsubscribeRois = roiState.subscribe(() => {
+      const next = JSON.stringify(roiState.toJSON());
+      if (next === lastRois) return;
+      lastRois = next;
+      window.clearTimeout(saveTimer);
+      saveTimer = window.setTimeout(save, 400);
+    });
 
     const unsubscribeSamples = onSamplesChanged(() => refreshMediaFields(workspace));
     const unsubscribeModels = onModelsChanged(() => refreshModelFields(workspace));
@@ -205,6 +220,7 @@ export function WorkspacePane() {
       canvasObserver.disconnect();
       unsubscribeSamples();
       unsubscribeModels();
+      unsubscribeRois();
       workspace.removeChangeListener(onChange);
       workspace.dispose();
       store.setWorkspace(null);

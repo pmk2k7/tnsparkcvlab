@@ -4,6 +4,7 @@ import './styles/mobile.css';
 import { Runner } from './lib/executor';
 import { stage } from './lib/stage';
 import { applyProject, type ProjectFile } from './lib/project';
+import { roiState, drawRoiOverlay } from './lib/roiTracker';
 import {
   createPhoneLink,
   phoneDeviceName,
@@ -286,6 +287,17 @@ function draw() {
   context.imageSmoothingEnabled = true;
   context.imageSmoothingQuality = 'high';
   context.drawImage(stage.frameCanvas, dx, dy, dw, dh);
+  drawRoiOverlay(
+    context,
+    roiState.getRois(),
+    stage.width,
+    stage.height,
+    dx,
+    dy,
+    dw,
+    dh,
+    roiState.showLabels,
+  );
 
   if (stage.displayText !== lastDisplay) {
     lastDisplay = stage.displayText;

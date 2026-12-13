@@ -1,10 +1,13 @@
 import * as Blockly from 'blockly';
+import { roiState, type RoiSnapshot } from './roiTracker';
 
 export type ProjectFile = {
   app: 'tnspark-cvlab';
   version: 1;
   title: string;
   blocks: { [key: string]: unknown };
+  /** Regions the student drew with the mouse (optional, newer files only). */
+  rois?: RoiSnapshot[];
 };
 
 const STORAGE_KEY = 'tnspark.cvlab.project.v1';
@@ -15,11 +18,27 @@ export function serialize(workspace: Blockly.Workspace, title: string): ProjectF
     version: 1,
     title,
     blocks: Blockly.serialization.workspaces.save(workspace) as { [key: string]: unknown },
+    rois: roiState.toJSON(),
   };
 }
 
-export function applyProject(workspace: Blockly.Workspace, project: ProjectFile) {
+/**
+ * Load a project into the workspace.
+ * `restoreRois` is false when the project is the browser's own auto-saved copy:
+ * the drawn regions already live in their own storage and are always newer, so
+ * a slightly stale copy must not overwrite them.
+ */
+export function applyProject(
+  workspace: Blockly.Workspace,
+  project: ProjectFile,
+  restoreRois = true,
+) {
   Blockly.serialization.workspaces.load(project.blocks, workspace);
+  // Older project files have no `rois` at all, and an empty list means the
+  // project was saved before anything was drawn — neither should replace the
+  // regions that are already on the preview.
+  const rois = project.rois;
+  if (restoreRois && Array.isArray(rois) && rois.length > 0) roiState.restore(rois);
 }
 
 export function isProjectFile(value: unknown): value is ProjectFile {

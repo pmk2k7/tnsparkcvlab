@@ -1,5 +1,6 @@
 import * as Blockly from 'blockly';
 import { stage } from './stage';
+import { roiState } from './roiTracker';
 import {
   POSE_LANDMARK_LABELS,
   POSE_LANDMARKS,
@@ -256,6 +257,19 @@ function objectLabelMenu(this: Blockly.FieldDropdown): [string, string][] {
   const current = this.getValue();
   if (current && !options.some(([, value]) => value === current)) {
     options.push([current, current]);
+  }
+  return options;
+}
+
+/** Dropdown of regions the student has drawn with the mouse. */
+function drawnRoiMenu(this: Blockly.FieldDropdown): [string, string][] {
+  const options: [string, string][] = [['any / first', 'any']];
+  for (const roi of roiState.getRois()) {
+    options.push([`${roi.name} · #${roi.trackId}`, roi.name]);
+  }
+  const current = this.getValue();
+  if (current && !options.some(([, value]) => value === current)) {
+    options.push([String(current), String(current)]);
   }
   return options;
 }
@@ -2958,6 +2972,62 @@ Blockly.common.defineBlocks({
       this.setOutput(true, 'Number');
       this.setStyle('object_style');
       this.setTooltip('Percentage of the leaf covered by the detected diseased patches.');
+    },
+  },
+});
+
+/* ------------------------------------------------------------------ */
+/* User-drawn region tracking (no model needed)                         */
+/* ------------------------------------------------------------------ */
+
+Blockly.common.defineBlocks({
+  roi_track: {
+    init(this: Blockly.Block) {
+      this.appendDummyInput()
+        .appendField('track drawn regions')
+        .appendField('labels')
+        .appendField(
+          new Blockly.FieldDropdown([
+            ['on', 'on'],
+            ['off', 'off'],
+          ]),
+          'LABELS',
+        );
+      this.setPreviousStatement(true, null);
+      this.setNextStatement(true, null);
+      this.setStyle('object_style');
+      this.setTooltip(
+        'Follow the regions you drew on the preview with the mouse. No model is needed: each region keeps its own name, colour and #id. Draw regions in the "Drawn object tracker" panel under the preview.',
+      );
+    },
+  },
+  roi_value: {
+    init(this: Blockly.Block) {
+      this.appendDummyInput()
+        .appendField('drawn region')
+        .appendField(
+          new Blockly.FieldDropdown([
+            ['count', 'count'],
+            ['list', 'list'],
+            ['name', 'name'],
+            ['id', 'id'],
+            ['x', 'x'],
+            ['y', 'y'],
+            ['width', 'w'],
+            ['height', 'h'],
+            ['colour', 'color'],
+            ['match %', 'score'],
+            ['found?', 'found'],
+          ]),
+          'PROP',
+        )
+        .appendField('of')
+        .appendField(new Blockly.FieldDropdown(drawnRoiMenu), 'ROI');
+      this.setOutput(true, null);
+      this.setStyle('object_style');
+      this.setTooltip(
+        'Read a drawn region: how many are tracked, the list, name, #id, box position / size, colour, match score or whether it was found this frame.',
+      );
     },
   },
 });

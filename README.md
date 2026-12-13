@@ -77,6 +77,8 @@ Built from the project blueprint in `computer_vision_lab (1).md`.
 | Object           | `crop object [label]`                                                                                                                          | Crop the best matching box so later Model / Image blocks work on it.                                                                     |
 | Object           | `find regions [coloured spots / dark areas / bright areas] min size % [0.3] boxes [on]`                                                        | Find brown/yellow leaf spots, or dark/bright regions in any picture (X-ray, MRI, microscopy, photo), and box them.                       |
 | Object           | `region [count / area %]`                                                                                                                      | Number of regions found, or how much of the picture (the leaf for coloured spots) they cover.                                            |
+| Object           | `track drawn regions labels [on]`                                                                                                              | Follow the regions the student dragged with the mouse (no model), and draw their boxes and names on the preview.                         |
+| Object           | `drawn region [count / list / name / id / x / y / width / height / colour / match % / found?] of [any / name or #id]`                          | Read a property of a drawn region, or how many regions exist.                                                                            |
 
 The `condition` reporter offers `image is loaded`, `always`, `never` and `timer > 3 s`. Plug it
 — or any Human Body boolean, or the comparison block (`>`, `>=`, `<`, `<=`, `=`, `≠`) — into
@@ -213,13 +215,22 @@ Hand-drawn blue ballpoint sketches of the interface — the same layout the app 
   placed after a `video` / `video camera` block run on every frame while the stream plays, so
   an alarm can fire while the camera is still recording. Pose data is refreshed about every
   0.4 s and the same alert block repeats at most every 1.5 s.
-- **Object blocks** — `object load` with **COCO-SSD** needs internet on first use and knows 80
+- **Object blocks** — the category starts with **Classic**: `find regions` / `region` (colour, dark and
+  bright region finding) and `track drawn regions` / `drawn region` (template matching on a box the
+  student draws with the mouse). None of these needs a trained model. Then the model tools:
+  `object load` with **COCO-SSD** needs internet on first use and knows 80
   everyday classes (person, car, traffic light, dog, ...). A **Custom TFJS** detector can use a
   folder / `model.json` URL plus an optional `metadata.json` containing `labels`, `type`
   (`yolov8` or `yolov5`), `inputSize`, `confidenceThreshold` and `iouThreshold`. The label
   dropdown fills itself from the loaded model and always offers `any`. Detection runs at most
   every 400 ms during live video so the camera stays smooth. Pair `crop object` with the Model
   blocks to classify a detected leaf, lesion or road sign.
+- **Drawn regions (no model)** — switch on **Draw on image** under the preview and drag a box
+  around any object: a pen, a ball, a leaf, a hand. The app stores the patch and follows it on
+  every new frame of a video or camera using template matching, so a model is not needed and
+  objects the models have never seen work too. Drag again for more regions; each one keeps its
+  own name, its own box colour and a stable id (#1, #2, …). Regions are saved with the project
+  and restored on the phone preview.
 - **Drawing blocks** — `draw box`, `draw line` and `draw circle` accept any Number reporter in
   their value inputs, so `object x`, `object y`, `object width` and `object height` can be plugged
   straight into `draw box` to outline a detected object in your own colour. On a still image the

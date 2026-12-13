@@ -10,6 +10,7 @@ import { RunLog } from './RunLog';
 import { PairDialog } from './PairDialog';
 import { trackerState } from '../lib/tracker';
 import { detectorState } from '../lib/detector';
+import { roiState, drawRoiOverlay } from '../lib/roiTracker';
 
 const UI_FONT = '"Segoe UI", Inter, system-ui, sans-serif';
 
@@ -218,6 +219,7 @@ function collectParams(workspace: any): Param[] {
 export function PreviewPane() {
   const version = useSyncExternalStore(stage.subscribe, stage.getVersion);
   useSyncExternalStore(mapState.subscribe, mapState.getVersion);
+  const roiVersion = useSyncExternalStore(roiState.subscribe, roiState.getVersion);
   const wrapRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const fitRef = useRef<{ dx: number; dy: number; dw: number; dh: number }>({
@@ -234,6 +236,14 @@ export function PreviewPane() {
   const menuRef = useRef<HTMLDivElement>(null);
   const [params, setParams] = useState<Param[]>([]);
   const [pickTarget, setPickTarget] = useState<string>('none');
+  const [roiDrawMode, setRoiDrawMode] = useState(false);
+  const [dragRect, setDragRect] = useState<{
+    x0: number;
+    y0: number;
+    x1: number;
+    y1: number;
+  } | null>(null);
+  const roiDragStart = useRef<{ x: number; y: number } | null>(null);
   const flash = useLab((s) => s.flash);
   const [flashing, setFlashing] = useState(false);
   const workspace = useLab((s) => s.workspace);
@@ -280,6 +290,19 @@ export function PreviewPane() {
     ctx.imageSmoothingEnabled = true;
     ctx.imageSmoothingQuality = 'high';
     ctx.drawImage(source, dx, dy, dw, dh);
+    if (withText) {
+      drawRoiOverlay(
+        ctx,
+        roiState.getRois(),
+        stage.width,
+        stage.height,
+        dx,
+        dy,
+        dw,
+        dh,
+        roiState.showLabels,
+      );
+    }
     if (withText && stage.displayText) {
       drawDisplayText(ctx, stage.displayText, dx, dy, dw, dh);
     }
@@ -345,6 +368,8 @@ export function PreviewPane() {
 
     const availableW = width - pad * 2;
     const availableH = height - pad * 2;
+    // A saved project may have been drawn on a differently sized picture.
+    roiState.fitToFrame(stage.width, stage.height);
     const scale = Math.min(availableW / stage.width, availableH / stage.height);
     const dw = stage.width * scale;
     const dh = stage.height * scale;
@@ -359,8 +384,40 @@ export function PreviewPane() {
     ctx.imageSmoothingEnabled = true;
     ctx.imageSmoothingQuality = 'high';
     ctx.drawImage(stage.frameCanvas, dx, dy, dw, dh);
+    drawRoiOverlay(
+      ctx,
+      roiState.getRois(),
+      stage.width,
+      stage.height,
+      dx,
+      dy,
+      dw,
+      dh,
+      roiState.showLabels,
+    );
+    if (dragRect) {
+      const rx = Math.min(dragRect.x0, dragRect.x1);
+      const ry = Math.min(dragRect.y0, dragRect.y1);
+      const rw = Math.abs(dragRect.x1 - dragRect.x0);
+      const rh = Math.abs(dragRect.y1 - dragRect.y0);
+      ctx.save();
+      ctx.fillStyle = 'rgba(15, 118, 110, 0.14)';
+      ctx.fillRect(rx, ry, rw, rh);
+      ctx.setLineDash([6, 4]);
+      ctx.strokeStyle = '#0F766E';
+      ctx.lineWidth = 2;
+      ctx.strokeRect(rx, ry, rw, rh);
+      ctx.restore();
+    }
     if (stage.displayText) drawDisplayText(ctx, stage.displayText, dx, dy, dw, dh);
-  }, [version, size]);
+  }, [version, size, roiVersion, dragRect]);
+
+  const canvasPoint = (event: { clientX: number; clientY: number }) => {
+    const canvas = canvasRef.current;
+    if (!canvas) return null;
+    const rect = canvas.getBoundingClientRect();
+    return { x: event.clientX - rect.left, y: event.clientY - rect.top };
+  };
 
   const getStagePoint = (event: { clientX: number; clientY: number }) => {
     if (!stage.hasImage) return null;
@@ -377,6 +434,17 @@ export function PreviewPane() {
   };
 
   const handlePointer = (event: React.PointerEvent<HTMLCanvasElement>) => {
+    if (roiDragStart.current) {
+      const point = canvasPoint(event);
+      if (point) {
+        setDragRect({
+          x0: roiDragStart.current.x,
+          y0: roiDragStart.current.y,
+          x1: point.x,
+          y1: point.y,
+        });
+      }
+    }
     const p = getStagePoint(event);
     if (!p) {
       setHover(null);
@@ -399,7 +467,55 @@ export function PreviewPane() {
     });
   };
 
+  const handleRoiPointerDown = (event: React.PointerEvent<HTMLCanvasElement>) => {
+    if (!roiDrawMode || !stage.hasImage) return;
+    const point = canvasPoint(event);
+    if (!point) return;
+    const { dx, dy, dw, dh } = fitRef.current;
+    if (dw <= 0 || dh <= 0) return;
+    if (point.x < dx || point.x > dx + dw || point.y < dy || point.y > dy + dh) return;
+    event.preventDefault();
+    roiDragStart.current = point;
+    setDragRect({ x0: point.x, y0: point.y, x1: point.x, y1: point.y });
+    event.currentTarget.setPointerCapture(event.pointerId);
+  };
+
+  const handleRoiPointerUp = (event: React.PointerEvent<HTMLCanvasElement>) => {
+    const start = roiDragStart.current;
+    if (!start) return;
+    roiDragStart.current = null;
+    const end = canvasPoint(event) ?? start;
+    setDragRect(null);
+    if (!stage.hasImage) return;
+    const { dx, dy, dw, dh } = fitRef.current;
+    if (dw <= 0 || dh <= 0) return;
+    const toStageX = (value: number) =>
+      Math.max(0, Math.min(stage.width, ((value - dx) / dw) * stage.width));
+    const toStageY = (value: number) =>
+      Math.max(0, Math.min(stage.height, ((value - dy) / dh) * stage.height));
+    const sx0 = toStageX(Math.min(start.x, end.x));
+    const sx1 = toStageX(Math.max(start.x, end.x));
+    const sy0 = toStageY(Math.min(start.y, end.y));
+    const sy1 = toStageY(Math.max(start.y, end.y));
+    const width = sx1 - sx0;
+    const height = sy1 - sy0;
+    if (width < 8 || height < 8) {
+      useLab
+        .getState()
+        .addLog('That box is too small — drag a bigger rectangle around the object.', 'warn');
+      return;
+    }
+    const roi = roiState.add({ x: sx0, y: sy0, width, height }, stage.frame);
+    useLab
+      .getState()
+      .addLog(
+        `Added drawn region “${roi.name}” #${roi.trackId} — drag again to add another, edit its name or colour below.`,
+        'ok',
+      );
+  };
+
   const handlePick = (event: React.MouseEvent<HTMLCanvasElement>) => {
+    if (roiDrawMode) return;
     if (pickTarget === 'none' || !workspace) return;
     const p = getStagePoint(event);
     if (!p) return;
@@ -525,6 +641,7 @@ export function PreviewPane() {
   }, [fullscreen, contextMenu]);
 
   const mapActive = mapState.active;
+  const rois = roiState.getRois();
 
   return (
     <aside className="preview-pane">
@@ -543,10 +660,18 @@ export function PreviewPane() {
             <canvas
               ref={canvasRef}
               className="stage-canvas"
+              onPointerDown={handleRoiPointerDown}
               onPointerMove={handlePointer}
+              onPointerUp={handleRoiPointerUp}
+              onPointerCancel={() => {
+                roiDragStart.current = null;
+                setDragRect(null);
+              }}
               onPointerLeave={() => setHover(null)}
               onClick={handlePick}
-              style={{ cursor: pickTarget === 'none' ? 'default' : 'crosshair' }}
+              style={{
+                cursor: roiDrawMode || pickTarget !== 'none' ? 'crosshair' : 'default',
+              }}
             />
             {hover && (
               <span
@@ -594,6 +719,114 @@ export function PreviewPane() {
         <span style={{ fontSize: 11, color: '#666' }}>
           Select mode then click image/video. Track mode follows moving object in video.
         </span>
+      </div>
+      <div
+        style={{
+          margin: '8px 0',
+          padding: '8px 10px',
+          border: '1px solid #ddd',
+          borderRadius: 10,
+          background: '#fff',
+        }}
+      >
+        <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+          <span style={{ fontWeight: 700, fontSize: 12 }}>Drawn object tracker:</span>
+          <button
+            type="button"
+            onClick={() => setRoiDrawMode((value) => !value)}
+            aria-pressed={roiDrawMode}
+            style={{
+              padding: '4px 10px',
+              borderRadius: 999,
+              border: '1px solid',
+              borderColor: roiDrawMode ? '#0F766E' : '#C9C2B2',
+              background: roiDrawMode ? '#0F766E' : '#fff',
+              color: roiDrawMode ? '#fff' : '#374151',
+              font: '600 12px "Segoe UI", Inter, system-ui, sans-serif',
+              cursor: 'pointer',
+            }}
+          >
+            {roiDrawMode ? 'Draw on image: ON' : 'Draw on image: OFF'}
+          </button>
+          {rois.length > 0 && (
+            <button
+              type="button"
+              onClick={() => roiState.clear()}
+              style={{
+                padding: '3px 8px',
+                borderRadius: 6,
+                border: '1px solid #D6CFC0',
+                background: '#fff',
+                color: '#B91C1C',
+                font: '600 11px "Segoe UI", Inter, system-ui, sans-serif',
+                cursor: 'pointer',
+              }}
+            >
+              Clear all
+            </button>
+          )}
+        </div>
+        <div style={{ fontSize: 11, color: '#666', marginTop: 4 }}>
+          {roiDrawMode
+            ? 'Drag a box around the object on the picture. Drag again to add more regions.'
+            : 'Turn on “Draw on image”, then drag around the object you want to track. No model needed.'}
+        </div>
+        {rois.length > 0 && (
+          <div style={{ display: 'grid', gap: 6, marginTop: 8 }}>
+            {rois.map((roi) => (
+              <div
+                key={roi.id}
+                style={{
+                  display: 'grid',
+                  gridTemplateColumns: '34px 1fr auto auto',
+                  gap: 6,
+                  alignItems: 'center',
+                }}
+              >
+                <input
+                  type="color"
+                  value={roi.color}
+                  onChange={(event) => roiState.setColor(roi.id, event.target.value)}
+                  aria-label={`Box colour for ${roi.name}`}
+                  title="Box colour"
+                  style={{
+                    width: 30,
+                    height: 24,
+                    padding: 0,
+                    border: '1px solid #ccc',
+                    borderRadius: 4,
+                    background: '#fff',
+                    cursor: 'pointer',
+                  }}
+                />
+                <input
+                  value={roi.name}
+                  onChange={(event) => roiState.rename(roi.id, event.target.value)}
+                  aria-label={`Name for region ${roi.trackId}`}
+                  maxLength={40}
+                  style={{ fontSize: 12, padding: '3px 6px', minWidth: 0 }}
+                />
+                <span style={{ fontSize: 11, color: '#555', fontWeight: 600 }}>#{roi.trackId}</span>
+                <button
+                  type="button"
+                  onClick={() => roiState.remove(roi.id)}
+                  aria-label={`Delete ${roi.name}`}
+                  title="Delete this region"
+                  style={{
+                    fontSize: 12,
+                    padding: '2px 8px',
+                    border: '1px solid #D6CFC0',
+                    borderRadius: 6,
+                    background: '#fff',
+                    cursor: 'pointer',
+                  }}
+                >
+                  ✕
+                </button>
+              </div>
+            ))}
+          </div>
+        )}
       </div>
       {params.length > 0 && (
         <div

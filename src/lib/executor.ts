@@ -18,6 +18,7 @@ import {
   type ObjectKind,
 } from './detector';
 import { trackerState, updateTrackedPoint, drawTrackMarkers } from './tracker';
+import { roiState } from './roiTracker';
 import { drawSpots, spotState, type RegionMode } from './spots';
 import {
   applyChannelGain,
@@ -578,6 +579,7 @@ export class Runner {
     this.soundAt.clear();
     detectorState.resetRun();
     spotState.resetRun();
+    roiState.resetForRun();
     this.hooks.setRunning(true);
     this.hooks.log('Run started', 'info');
 
@@ -991,6 +993,11 @@ export class Runner {
         return String(block.getFieldValue('PROP') ?? 'count') === 'area'
           ? spotState.area()
           : spotState.count();
+      case 'roi_value':
+        return roiState.value(
+          String(block.getFieldValue('PROP') ?? 'count'),
+          String(block.getFieldValue('ROI') ?? 'any'),
+        );
       case 'spots_count':
         return spotState.count();
       case 'spots_area':
@@ -2258,6 +2265,33 @@ export class Runner {
         break;
       }
 
+      /* ------------------------ drawn (mouse) regions -------------------- */
+      case 'roi_track': {
+        if (!stage.frame) {
+          this.hooks.log('Load an image or turn on the camera first.', 'warn');
+          break;
+        }
+        roiState.setShowLabels(String(block.getFieldValue('LABELS') ?? 'on') === 'on');
+        const total = roiState.roisCount;
+        if (!total) {
+          this.hooks.log(
+            'Draw a region first — use “Draw on image” under the preview, then drag around the object.',
+            'warn',
+          );
+          break;
+        }
+        roiState.ensureTemplates(stage.frame);
+        const foundCount = roiState.track(stage.frame);
+        stage.refresh();
+        this.hooks.log(
+          foundCount
+            ? `Tracking ${foundCount} of ${total} drawn region${total === 1 ? '' : 's'}`
+            : `Tracking ${total} drawn region${total === 1 ? '' : 's'} — object not matched on this frame`,
+          foundCount ? 'ok' : 'warn',
+        );
+        break;
+      }
+
       default:
         this.hooks.log(`Unknown block “${block.type}”`, 'warn');
     }
@@ -2733,6 +2767,7 @@ export class Runner {
   private lastModelAt = 0;
   private lastObjectAt = 0;
   private lastSpotAt = 0;
+  private lastRoiAt = 0;
 
   /**
    * One round of rock-paper-scissors from the hand in front of the camera.
@@ -2811,6 +2846,7 @@ export class Runner {
     const objectCropBlocks = blocks.filter((b) => b.type === 'object_crop');
     const spotFindBlocks = blocks.filter((b) => b.type === 'spots_find');
     const spotDrawBlocks = blocks.filter((b) => b.type === 'spots_draw');
+    const roiTrackBlocks = blocks.filter((b) => b.type === 'roi_track');
     if (
       !analyzeBlocks.length &&
       !displayBlocks.length &&
@@ -2823,6 +2859,7 @@ export class Runner {
       !objectCropBlocks.length &&
       !spotFindBlocks.length &&
       !spotDrawBlocks.length &&
+      !roiTrackBlocks.length &&
       !actionBlocks.length
     ) {
       return;
@@ -2904,6 +2941,18 @@ export class Runner {
       const caption = raw && raw !== '—' ? raw : mode === 'spots' ? 'spot' : 'region';
       drawSpots(stage.frameCanvas, spotState.getSpots(), caption);
       stage.refresh();
+    }
+
+    // User-drawn regions follow the moving object on every frame — no model.
+    if (roiTrackBlocks.length && stage.hasImage && stage.frame) {
+      roiState.setShowLabels(String(roiTrackBlocks[0].getFieldValue('LABELS') ?? 'on') === 'on');
+      const now = performance.now();
+      if (now - this.lastRoiAt >= 90) {
+        this.lastRoiAt = now;
+        roiState.ensureTemplates(stage.frame);
+        roiState.track(stage.frame);
+        stage.refresh();
+      }
     }
 
     if (modelPredictBlocks.length && modelState.isLoaded && stage.hasImage) {
