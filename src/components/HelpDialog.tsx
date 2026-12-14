@@ -1,4 +1,5 @@
 ﻿import { useEffect, useRef } from 'react';
+import { publicAsset } from '../lib/assets';
 import { useLab } from '../lib/store';
 
 type BlockInfo = { name: string; use: string };
@@ -17,7 +18,7 @@ const CATEGORIES: Category[] = [
     id: 'events',
     title: 'Events',
     color: '#FFBF00',
-    image: '/help/cat-events.png',
+    image: publicAsset('help/cat-events.png'),
     imageAlt: 'Events blocks',
     description: 'Start your program. Every pipeline begins with an Events block.',
     blocks: [
@@ -28,7 +29,7 @@ const CATEGORIES: Category[] = [
     id: 'control',
     title: 'Control',
     color: '#FFAB19',
-    image: '/help/cat-control.png',
+    image: publicAsset('help/cat-control.png'),
     imageAlt: 'Control blocks',
     description: 'Decide when and how many times blocks run. Use these to loop, wait, compare values, and stop.',
     blocks: [
@@ -51,7 +52,7 @@ const CATEGORIES: Category[] = [
     id: 'show',
     title: 'Show (Display)',
     color: '#9966FF',
-    image: '/help/cat-show.png',
+    image: publicAsset('help/cat-show.png'),
     imageAlt: 'Show blocks',
     description: 'Show text, values, measurements, drawings, and sounds on the preview. This category also includes Variables tools.',
     blocks: [
@@ -71,7 +72,7 @@ const CATEGORIES: Category[] = [
     id: 'media',
     title: 'Media',
     color: '#59C059',
-    image: '/help/cat-media.png',
+    image: publicAsset('help/cat-media.png'),
     imageAlt: 'Media blocks',
     description: 'Bring an image, video, or camera feed into the preview. These are usually the first blocks after Events.',
     blocks: [
@@ -86,7 +87,7 @@ const CATEGORIES: Category[] = [
     id: 'image',
     title: 'Image Processing',
     color: '#4C97FF',
-    image: '/help/cat-image.png',
+    image: publicAsset('help/cat-image.png'),
     imageAlt: 'Image Processing blocks',
     description: 'Change how the image looks: adjust colors, contrast, edges, and transparency.',
     blocks: [
@@ -109,7 +110,7 @@ const CATEGORIES: Category[] = [
     id: 'segmentation',
     title: 'Segmentation',
     color: '#0FBD8C',
-    image: '/help/cat-segmentation.png',
+    image: publicAsset('help/cat-segmentation.png'),
     imageAlt: 'Segmentation blocks',
     description: 'Separate objects from the background using color, blur, and mask tools.',
     blocks: [
@@ -128,7 +129,7 @@ const CATEGORIES: Category[] = [
     id: 'human',
     title: 'Human',
     color: '#F97316',
-    image: '/help/cat-human.png',
+    image: publicAsset('help/cat-human.png'),
     imageAlt: 'Human blocks',
     description: 'Detect people, hands, and faces. Read body points and build interactive activities.',
     blocks: [
@@ -145,7 +146,7 @@ const CATEGORIES: Category[] = [
     id: 'sat',
     title: 'SAT (Satellite & Map)',
     color: '#2D9CDB',
-    image: '/help/cat-sat.png',
+    image: publicAsset('help/cat-sat.png'),
     imageAlt: 'SAT blocks',
     description: 'Work with maps, weather, clouds, and satellite views.',
     blocks: [
@@ -164,7 +165,7 @@ const CATEGORIES: Category[] = [
     id: 'classify',
     title: 'Classify',
     color: '#5CB1D6',
-    image: '/help/cat-classify.png',
+    image: publicAsset('help/cat-classify.png'),
     imageAlt: 'Classify blocks',
     description: 'Load a classifier model and recognize what is in the image.',
     blocks: [
@@ -177,7 +178,7 @@ const CATEGORIES: Category[] = [
     id: 'object',
     title: 'Object',
     color: '#4B9CD3',
-    image: '/help/cat-object.png',
+    image: publicAsset('help/cat-object.png'),
     imageAlt: 'Object blocks',
     description: 'Find objects using classic CV or a trained detector, and track regions you draw.',
     blocks: [
@@ -286,7 +287,7 @@ export function HelpDialog() {
               </div>
             </div>
             <figure className="help-figure">
-              <img src="/help/app-overview.png" alt="CV Lab workspace overview showing toolbox, blocks workspace, and preview" className="help-shot" loading="lazy" />
+              <img src={publicAsset('help/app-overview.png')} alt="CV Lab workspace overview showing toolbox, blocks workspace, and preview" className="help-shot" loading="lazy" />
               <figcaption>CV Lab layout: block categories (left), workspace (center), preview &amp; run controls (right).</figcaption>
             </figure>
             <div className="help-note">
@@ -355,7 +356,7 @@ export function HelpDialog() {
             <div className="help-lesson-map">
               <figure className="help-figure help-figure-compact">
                 <img
-                  src="/help/lesson-object-flyout.png"
+                  src={publicAsset('help/lesson-object-flyout.png')}
                   alt="Object category flyout showing the Classic section with find regions, region, track drawn regions and drawn region blocks"
                   className="help-shot help-shot-lesson-map"
                   loading="lazy"
@@ -393,7 +394,7 @@ export function HelpDialog() {
                 </p>
                 <figure className="help-figure">
                   <img
-                    src="/help/lesson-classical-boxes.jpg"
+                    src={publicAsset('help/lesson-classical-boxes.jpg')}
                     alt="Leaf with four orange boxes drawn around the detected spots and a run log line reading Found 4 regions"
                     className="help-shot"
                     loading="lazy"
@@ -419,7 +420,7 @@ export function HelpDialog() {
                 </p>
                 <figure className="help-figure">
                   <img
-                    src="/help/lesson-draw-toggle.png"
+                    src={publicAsset('help/lesson-draw-toggle.png')}
                     alt="Drawn object tracker row with the draw-on toggle set to ON, a cyan colour swatch, an Object 1 name field and the #1 tag"
                     className="help-shot"
                     loading="lazy"
@@ -428,7 +429,7 @@ export function HelpDialog() {
                 </figure>
                 <figure className="help-figure">
                   <img
-                    src="/help/lesson-drawn-region.jpg"
+                    src={publicAsset('help/lesson-drawn-region.jpg')}
                     alt="Preview with a cyan dashed box labelled Object 1 around a leaf"
                     className="help-shot"
                     loading="lazy"
