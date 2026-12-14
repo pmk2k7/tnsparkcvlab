@@ -13,31 +13,26 @@ export const BLOCK_COLORS = {
   object: '#65A30D',
 };
 
-export const CATEGORY_ORDER = [
-  'Events',
-  'Control',
-  'Display',
-  'Media',
-  'Image Processing',
-  'Segmentation',
-  'Human Body',
-  'SAT',
-  'Model',
-  'Object',
-];
+/**
+ * Toolbox dot colour for each category, keyed by the category label so the
+ * dots always match the blocks inside them, whatever order the toolbox uses.
+ */
+export const CATEGORY_COLOURS: Record<string, string> = {
+  Events: BLOCK_COLORS.events,
+  Control: BLOCK_COLORS.control,
+  Show: BLOCK_COLORS.display,
+  Media: BLOCK_COLORS.media,
+  'Image Processing': BLOCK_COLORS.image,
+  Segmentation: BLOCK_COLORS.segmentation,
+  Classify: BLOCK_COLORS.model,
+  Object: BLOCK_COLORS.object,
+  Human: BLOCK_COLORS.humanbody,
+  SAT: BLOCK_COLORS.sat,
+};
 
-export const CATEGORY_COLORS = [
-  BLOCK_COLORS.events,
-  BLOCK_COLORS.control,
-  BLOCK_COLORS.display,
-  BLOCK_COLORS.media,
-  BLOCK_COLORS.image,
-  BLOCK_COLORS.segmentation,
-  BLOCK_COLORS.humanbody,
-  BLOCK_COLORS.sat,
-  BLOCK_COLORS.model,
-  BLOCK_COLORS.object,
-];
+export function categoryColour(name: string): string {
+  return CATEGORY_COLOURS[name.trim()] ?? '#9AA3AE';
+}
 
 export const milkTheme = Blockly.Theme.defineTheme('milklab', {
   name: 'milklab',

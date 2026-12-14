@@ -1,6 +1,6 @@
 import { useEffect, useRef } from 'react';
 import * as Blockly from 'blockly';
-import { milkTheme, CATEGORY_COLORS } from '../lib/theme';
+import { milkTheme, categoryColour } from '../lib/theme';
 import { toolbox, DISPLAY_CATEGORY_CALLBACK, displayFlyoutItems } from '../lib/toolbox';
 import { refreshMediaFields, refreshModelFields } from '../lib/blocks';
 import { loadGallerySamples, onSamplesChanged } from '../lib/samples';
@@ -20,8 +20,8 @@ function decorateToolbox(workspace: Blockly.WorkspaceSvg) {
   const root = workspace.getInjectionDiv();
   const apply = () => {
     const categories = root.querySelectorAll<HTMLElement>('.blocklyToolboxCategory');
-    categories.forEach((element, index) => {
-      element.style.setProperty('--cat', CATEGORY_COLORS[index] ?? '#9AA3AE');
+    categories.forEach((element) => {
+      element.style.setProperty('--cat', categoryColour(element.textContent ?? ''));
     });
   };
   apply();
