@@ -113,6 +113,7 @@ export function YoloTrainer() {
   const [trainBusy, setTrainBusy] = useState(false);
   const [trainProgress, setTrainProgress] = useState(0);
   const [trainMsg, setTrainMsg] = useState('');
+  const [trainLogs, setTrainLogs] = useState<string[]>([]);
   const [boxColor, setBoxColor] = useState('#22c55e');
   const [lineWidth, setLineWidth] = useState(3);
   const [zoom, setZoom] = useState(1);
@@ -514,6 +515,9 @@ export function YoloTrainer() {
         if (!st) continue;
         setTrainProgress(Math.max(12, Math.min(100, Number(st.progress) || 0)));
         setTrainMsg(String(st.message || 'Working...'));
+        if (Array.isArray(st.logTail)) {
+          setTrainLogs(st.logTail);
+        }
         if (st.stage === 'done') {
           setTrainProgress(100);
           setTrainMsg(String(st.message || 'Model ready.'));
@@ -641,9 +645,27 @@ export function YoloTrainer() {
               <span>{trainMsg || 'Working...'}</span>
               <span style={{ fontWeight: 700 }}>{Math.round(trainProgress)}%</span>
             </div>
-            <div style={{ height: 10, background: '#e7e5e4', borderRadius: 999, overflow: 'hidden' }}>
+            <div style={{ height: 10, background: '#e7e5e4', borderRadius: 999, overflow: 'hidden', marginBottom: 8 }}>
               <div style={{ width: `${Math.max(0, Math.min(100, trainProgress))}%`, height: '100%', background: '#0f766e', transition: 'width .3s ease' }} />
             </div>
+            {trainLogs.length > 0 && (
+              <div
+                style={{
+                  background: '#1e293b',
+                  color: '#38bdf8',
+                  fontFamily: 'monospace',
+                  fontSize: 11,
+                  padding: '8px 10px',
+                  borderRadius: 6,
+                  maxHeight: 110,
+                  overflowY: 'auto',
+                  whiteSpace: 'pre-wrap',
+                  wordBreak: 'break-all',
+                }}
+              >
+                {trainLogs.join('\n')}
+              </div>
+            )}
           </div>
         )}
 

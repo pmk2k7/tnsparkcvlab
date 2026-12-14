@@ -100,11 +100,19 @@ function localTrainPlugin() {
       server.middlewares.use('/__cvlab/train/status', (req, res) => {
         const url = new URL(req.url || '', 'http://local');
         const jobId = String(url.searchParams.get('job') || '');
-        const statusPath = path.join(jobsRoot, jobId, 'status.json');
+        const jobDir = path.join(jobsRoot, jobId);
+        const statusPath = path.join(jobDir, 'status.json');
+        const logPath = path.join(jobDir, 'runner.log');
         res.setHeader('Content-Type', 'application/json');
         try {
           const status = readJson(statusPath) || { stage: 'unknown', progress: 0, message: 'Waiting...' };
-          res.end(JSON.stringify({ ok: true, jobId, status }));
+          let tail = [];
+          if (fs.existsSync(logPath)) {
+            const raw = fs.readFileSync(logPath, 'utf-8');
+            const lines = raw.split(/\r?\n/).filter(Boolean);
+            tail = lines.slice(-12);
+          }
+          res.end(JSON.stringify({ ok: true, jobId, status: { ...status, logTail: tail } }));
         } catch (err) {
           res.statusCode = 404;
           res.end(JSON.stringify({ ok: false, error: err instanceof Error ? err.message : String(err) }));
