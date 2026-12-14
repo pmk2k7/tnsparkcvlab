@@ -1,6 +1,7 @@
 const MAX_EDGE = 900;
 
 export type Pixel = { r: number; g: number; b: number; a: number };
+export type DisplaySize = 'small' | 'medium' | 'large';
 
 class Stage {
   readonly sourceCanvas = document.createElement('canvas');
@@ -16,6 +17,8 @@ class Stage {
 
   /** Text drawn on the preview by a `show` block. */
   displayText: string | null = null;
+  /** How large that text is drawn: small (default), medium or large. */
+  displaySize: DisplaySize = 'small';
 
   private listeners = new Set<() => void>();
 
@@ -126,8 +129,9 @@ class Stage {
   }
 
   /** Set (or clear with null) the text shown on the preview canvas. */
-  setDisplay(text: string | null) {
+  setDisplay(text: string | null, size: DisplaySize = 'small') {
     this.displayText = text;
+    this.displaySize = size;
     this.emit();
   }
 
@@ -140,6 +144,7 @@ class Stage {
     );
     this.frameCtx.putImageData(this.frame, 0, 0);
     this.displayText = null;
+    this.displaySize = 'small';
     this.emit();
   }
 
@@ -160,6 +165,7 @@ class Stage {
     this.frame = null;
     this.label = '';
     this.displayText = null;
+    this.displaySize = 'small';
     this.sourceCanvas.width = 0;
     this.sourceCanvas.height = 0;
     this.frameCanvas.width = 0;

@@ -1958,27 +1958,37 @@ Blockly.common.defineBlocks({
   display_value: {
     init(this: any) {
       this.itemCount_ = 1;
+      this.sizeValue_ = 'small';
       this.setPreviousStatement(true, null);
       this.setNextStatement(true, null);
       this.setStyle('display_style');
-      this.setTooltip('Show value(s) or text on the preview screen. Click + to add more.');
+      this.setTooltip(
+        'Show value(s) or text on the preview screen. Pick size small / medium / large, and click + to add more values.',
+      );
       this.updateShape_();
     },
     mutationToDom(this: any) {
       const container = Blockly.utils.xml.createElement('mutation');
       container.setAttribute('items', String(this.itemCount_ ?? 1));
+      container.setAttribute('size', String(this.sizeValue_ ?? 'small'));
       return container;
     },
     domToMutation(this: any, xml: Element) {
       this.itemCount_ = Math.max(1, parseInt(xml.getAttribute('items') || '1', 10) || 1);
       this.updateShape_();
+      this.sizeValue_ = xml.getAttribute('size') || 'small';
+      this.getField('SIZE')?.setValue(this.sizeValue_);
     },
     saveExtraState(this: any) {
-      return { itemCount: this.itemCount_ ?? 1 };
+      const size = this.getField('SIZE')?.getValue?.() ?? this.sizeValue_ ?? 'small';
+      this.sizeValue_ = size;
+      return { itemCount: this.itemCount_ ?? 1, size };
     },
     loadExtraState(this: any, state: any) {
       this.itemCount_ = Math.max(1, Number(state?.itemCount) || 1);
       this.updateShape_();
+      this.sizeValue_ = state?.size ?? 'small';
+      this.getField('SIZE')?.setValue(this.sizeValue_);
     },
     addItem_(this: any) {
       if ((this.itemCount_ ?? 1) >= 6) return;
@@ -2007,8 +2017,26 @@ Blockly.common.defineBlocks({
         this.removeInput(name);
       }
 
+      // Keep the chosen size when the +/- buttons rebuild this row.
+      const currentSize = this.getField('SIZE')?.getValue?.() ?? this.sizeValue_ ?? 'small';
+      this.sizeValue_ = currentSize;
+
       if (this.getInput('ADD_ROW')) this.removeInput('ADD_ROW');
       const add = this.appendDummyInput('ADD_ROW');
+      // Text size lives on the same short row as the + / - buttons.
+      const sizeField = new Blockly.FieldDropdown(
+        [
+          ['small', 'small'],
+          ['medium', 'medium'],
+          ['large', 'large'],
+        ],
+        (value) => {
+          this.sizeValue_ = String(value);
+          return String(value);
+        },
+      );
+      sizeField.setValue(currentSize);
+      add.appendField('text size').appendField(sizeField, 'SIZE');
       add.appendField(
         new Blockly.FieldImage(
           'data:image/svg+xml;utf8,' +

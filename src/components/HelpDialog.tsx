@@ -467,7 +467,7 @@ export function HelpDialog() {
               </div>
               <div className="help-block-row">
                 <div className="help-block-name"><strong>Show → show value / show text</strong></div>
-                <p className="help-block-use">Print the count or area on the preview, e.g. “Spots found: 4”.</p>
+                <p className="help-block-use">Print the count or area on the preview, e.g. “Spots found: 4”. Pick text size small / medium / large on the bottom row of the block.</p>
               </div>
             </div>
 

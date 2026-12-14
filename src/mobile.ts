@@ -302,6 +302,7 @@ function draw() {
   if (stage.displayText !== lastDisplay) {
     lastDisplay = stage.displayText;
     displayEl.textContent = lastDisplay ?? '';
+    displayEl.dataset.size = stage.displaySize;
     displayEl.hidden = !lastDisplay;
   }
 }

@@ -1642,7 +1642,11 @@ export class Runner {
           parts.push(value === null || value === undefined ? '-' : String(value));
         }
         const text = parts.length ? parts.join(' ') : '-';
-        stage.setDisplay(text);
+        const size = String(block.getFieldValue('SIZE') ?? 'small');
+        stage.setDisplay(
+          text,
+          size === 'large' ? 'large' : size === 'medium' ? 'medium' : 'small',
+        );
         this.hooks.log(`Showing "${text}" on preview`, 'info');
         break;
       }

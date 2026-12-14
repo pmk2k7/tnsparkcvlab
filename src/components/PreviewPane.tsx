@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
-import { stage } from '../lib/stage';
+import { stage, type DisplaySize } from '../lib/stage';
+import { displayFontSize } from '../lib/displayText';
 import { mapState } from '../lib/mapState';
 import { useLab } from '../lib/store';
 import { Runner } from '../lib/executor';
@@ -304,7 +305,7 @@ export function PreviewPane() {
       );
     }
     if (withText && stage.displayText) {
-      drawDisplayText(ctx, stage.displayText, dx, dy, dw, dh);
+      drawDisplayText(ctx, stage.displayText, dx, dy, dw, dh, stage.displaySize);
     }
   };
 
@@ -409,7 +410,9 @@ export function PreviewPane() {
       ctx.strokeRect(rx, ry, rw, rh);
       ctx.restore();
     }
-    if (stage.displayText) drawDisplayText(ctx, stage.displayText, dx, dy, dw, dh);
+    if (stage.displayText) {
+      drawDisplayText(ctx, stage.displayText, dx, dy, dw, dh, stage.displaySize);
+    }
   }, [version, size, roiVersion, dragRect]);
 
   const canvasPoint = (event: { clientX: number; clientY: number }) => {
@@ -1085,22 +1088,30 @@ function drawDisplayText(
   y: number,
   w: number,
   h: number,
+  size: DisplaySize = 'small',
 ) {
   if (!text) return;
-  // Keep the readout compact so it never covers the picture: roughly the same
-  // size as normal preview labels instead of a poster-sized number.
-  const size = Math.max(13, Math.min(20, Math.round(Math.min(w, h) * 0.035)));
-  const padX = Math.max(7, Math.round(size * 0.45));
-  const padY = Math.max(4, Math.round(size * 0.28));
+  // Size follows the dropdown on the `show` block. The small default keeps the
+  // readout from covering the picture.
+  const fontSize = displayFontSize(size, w, h);
+  const padX = Math.max(7, Math.round(fontSize * 0.45));
+  const padY = Math.max(4, Math.round(fontSize * 0.28));
   ctx.save();
-  ctx.font = `700 ${size}px ${UI_FONT}`;
+  ctx.font = `700 ${fontSize}px ${UI_FONT}`;
   ctx.textAlign = 'left';
   ctx.textBaseline = 'top';
   const textW = ctx.measureText(text).width;
   const boxX = x + 10;
   const boxY = y + 10;
   ctx.fillStyle = 'rgba(15, 23, 42, 0.72)';
-  roundRect(ctx, boxX, boxY, textW + padX * 2, size + padY * 2, Math.round(size * 0.35));
+  roundRect(
+    ctx,
+    boxX,
+    boxY,
+    textW + padX * 2,
+    fontSize + padY * 2,
+    Math.round(fontSize * 0.35),
+  );
   ctx.fill();
   ctx.fillStyle = '#FFFFFF';
   ctx.fillText(text, boxX + padX, boxY + padY);

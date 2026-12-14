@@ -132,6 +132,18 @@ body {
   pointer-events: none;
 }
 
+.m-display[data-size='small'] {
+  font-size: 13px;
+}
+
+.m-display[data-size='medium'] {
+  font-size: 17px;
+}
+
+.m-display[data-size='large'] {
+  font-size: 22px;
+}
+
 .m-connect {
   position: absolute;
   inset: 0;
