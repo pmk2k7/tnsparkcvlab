@@ -222,8 +222,8 @@ const EXAMPLES = [
   },
   {
     title: '6) Find and label objects (no training)',
-    steps: ['Load an image.', 'Add Object → "find regions" (choose color/dark/bright).', 'Add Show → "draw box" or "show value" with Object → "region" values (x, y, width, height).'],
-    tip: 'Tip: "Find regions" is the quick classic method when you do not have a trained model.',
+    steps: ['Load an image.', 'Add Object → "find regions" (choose color/dark/bright).', 'Keep boxes on to see each object, or use "drawn region" values with Show → "draw box".'],
+    tip: 'Tip: The lesson above ("Draw Boxes on Objects Without Training") walks through both methods step by step.',
   },
 ];
 
@@ -291,6 +291,132 @@ export function HelpDialog() {
             </figure>
             <div className="help-note">
               <strong>Tip:</strong> Start with <em>Events → when ▶ clicked</em>, then add a <em>Media</em> block (like <em>load image</em> or <em>video camera</em>). Use <em>forever</em> when you want live camera/video processing.
+            </div>
+          </section>
+
+          <section className="help-section" id="help-lesson-classical">
+            <h3 className="help-h3">Lesson: Draw Boxes on Objects Without Training (Classic CV)</h3>
+            <p className="help-muted">
+              You do <strong>not</strong> need a trained model to put boxes on objects. Classic CV looks at pixel colour and
+              brightness, so it works instantly on any picture. There are two ways — pick whichever fits your image.
+            </p>
+
+            <div className="help-lesson-map">
+              <figure className="help-figure help-figure-compact">
+                <img
+                  src="/help/lesson-object-flyout.png"
+                  alt="Object category flyout showing the Classic section with find regions, region, track drawn regions and drawn region blocks"
+                  className="help-shot help-shot-lesson-map"
+                  loading="lazy"
+                />
+                <figcaption>Object category → Classic section.</figcaption>
+              </figure>
+              <div>
+                <h4 className="help-lesson-subhead">The four blocks this lesson uses</h4>
+                <ul className="help-tips-list">
+                  <li><strong>find regions</strong> — looks for coloured spots, dark areas or bright areas and draws a box on each one.</li>
+                  <li><strong>region</strong> — reads how many regions were found and how much area they cover.</li>
+                  <li><strong>track drawn regions</strong> — follows the boxes you drew yourself (also works on video and camera).</li>
+                  <li><strong>drawn region</strong> — reads the name, id, position, size, colour, match % or found? of a drawn box.</li>
+                </ul>
+              </div>
+            </div>
+
+            <div className="help-lesson-methods">
+              <article className="help-lesson-card">
+                <h4>Method 1 — Let CV Lab find the objects (find regions)</h4>
+                <p className="help-lesson-tag">Best for: spots, stains, holes, cells, X-ray or scan defects.</p>
+                <ol>
+                  <li>Add <strong>Events → when ▶ clicked</strong>.</li>
+                  <li>Snap <strong>Media → load image</strong> under it, then choose a picture from the dropdown (or <em>Browse…</em>).</li>
+                  <li>Snap <strong>Object → find regions</strong> below that. Choose a mode:
+                    <br /><em>coloured spots</em> (brown / yellow / dark patches), <em>dark areas</em> or <em>bright areas</em>.
+                  </li>
+                  <li>Set <strong>min size %</strong> — small values (0.1–0.3) find little marks, larger values (1–3) ignore tiny noise.</li>
+                  <li>Keep <strong>boxes: on</strong> so every found region gets a rectangle and a label.</li>
+                  <li>Press <strong>Run</strong>.</li>
+                </ol>
+                <p className="help-lesson-outcome">
+                  You should see boxes like <em>spot 1</em>, <em>spot 2</em>… on the preview and a log line such as
+                  “Found 4 regions · 3.6% of leaf”.
+                </p>
+                <figure className="help-figure">
+                  <img
+                    src="/help/lesson-classical-boxes.png"
+                    alt="Leaf with four orange boxes drawn around the detected spots and a run log line reading Found 4 regions"
+                    className="help-shot"
+                    loading="lazy"
+                  />
+                  <figcaption>Method 1: <em>find regions → coloured spots</em> boxes each detected patch automatically.</figcaption>
+                </figure>
+              </article>
+
+              <article className="help-lesson-card">
+                <h4>Method 2 — Draw the box yourself (drawn regions)</h4>
+                <p className="help-lesson-tag">Best for: one object you can see, and keeping it tracked in a video or camera.</p>
+                <ol>
+                  <li>Load a picture (or turn the camera on) and press <strong>Run</strong> once so the preview shows the image.</li>
+                  <li>Under the preview, click <strong>Drawn object tracker → Draw on image</strong> so it reads <strong>ON</strong>.</li>
+                  <li>Drag a rectangle around the object on the picture. A dashed box appears with a name (e.g. <em>Object 1 · #1</em>).</li>
+                  <li>Rename it and pick its colour in the small row under the switch. Drag again to add more regions.</li>
+                  <li>In the workspace add <strong>Object → track drawn regions</strong> (labels <em>on</em>).</li>
+                  <li>Press <strong>Run</strong>. In live video or camera, add <strong>forever</strong> around the camera block so the region is followed every frame.</li>
+                </ol>
+                <p className="help-lesson-outcome">
+                  The dashed box appears on the picture and the log says “Tracking 1 of 1 drawn region”. If nothing matches,
+                  draw a tighter box around the object.
+                </p>
+                <figure className="help-figure">
+                  <img
+                    src="/help/lesson-draw-toggle.png"
+                    alt="Drawn object tracker row with the draw-on toggle set to ON, a cyan colour swatch, an Object 1 name field and the #1 tag"
+                    className="help-shot"
+                    loading="lazy"
+                  />
+                  <figcaption>The switch and name row sit under the preview — no model needed.</figcaption>
+                </figure>
+                <figure className="help-figure">
+                  <img
+                    src="/help/lesson-drawn-region.png"
+                    alt="Preview with a cyan dashed box labelled Object 1 around a leaf"
+                    className="help-shot"
+                    loading="lazy"
+                  />
+                  <figcaption>The box you dragged is labelled with its name and #id.</figcaption>
+                </figure>
+              </article>
+            </div>
+
+            <h4 className="help-lesson-subhead">Reading the results</h4>
+            <div className="help-lesson-values">
+              <div className="help-block-row">
+                <div className="help-block-name"><strong>Object → region (count / area %)</strong></div>
+                <p className="help-block-use">How many regions were found, and how much of the picture or leaf they cover.</p>
+              </div>
+              <div className="help-block-row">
+                <div className="help-block-name"><strong>Object → drawn region (count / name / id / x / y / width / height / colour / match % / found?)</strong></div>
+                <p className="help-block-use">Everything about a drawn box. Pick <em>any / first</em> or a named region on the right.</p>
+              </div>
+              <div className="help-block-row">
+                <div className="help-block-name"><strong>Show → draw box (x, y, width, height, colour, thickness)</strong></div>
+                <p className="help-block-use">Draws your own rectangle anywhere. Plug <em>drawn region</em> x / y / width / height into it to mark an object, or type numbers by hand.</p>
+              </div>
+              <div className="help-block-row">
+                <div className="help-block-name"><strong>Show → show value / show text</strong></div>
+                <p className="help-block-use">Print the count or area on the preview, e.g. “Spots found: 4”.</p>
+              </div>
+            </div>
+
+            <div className="help-note">
+              <strong>Choosing a mode:</strong> <em>coloured spots</em> compares colour, so use it for leaves, fruit, stains and
+              traffic signs. <em>dark areas</em> and <em>bright areas</em> compare each pixel with its neighbours — ideal for
+              X-ray, MRI, microscopy and document scans. If you get too many boxes, raise <em>min size %</em>; if boxes are
+              missing, lower it.
+            </div>
+            <div className="help-note">
+              <strong>When to train a model instead:</strong> classic CV follows colour and brightness rules. If your objects
+              look different in every photo (many shapes, cluttered backgrounds), label a few pictures and use
+              <em> Object → Train YOLO</em>. You can still start with this lesson to check that your camera and pictures work.
             </div>
           </section>
 

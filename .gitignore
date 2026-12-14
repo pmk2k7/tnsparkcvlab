@@ -33,4 +33,5 @@ trainer/jobs/
 trainer/runs/
 trainer/datasets/
 trainer/.venv/
+*.pt
 

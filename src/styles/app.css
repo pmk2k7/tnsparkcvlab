@@ -1661,6 +1661,92 @@ input {
   color: #2f6a4a;
 }
 
+.help-lesson-methods {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+  margin-top: 12px;
+}
+
+.help-lesson-map {
+  display: grid;
+  grid-template-columns: 300px minmax(0, 1fr);
+  gap: 18px;
+  align-items: start;
+  margin: 4px 0 18px;
+}
+
+.help-shot-lesson-map {
+  height: 400px;
+  object-fit: cover;
+  object-position: top;
+  border-radius: 12px;
+}
+
+.help-lesson-map .help-lesson-subhead {
+  margin-top: 0;
+}
+
+.help-lesson-card {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 16px;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: #fffdfa;
+}
+
+.help-lesson-card h4 {
+  margin: 0;
+  font: 800 14px/1.35 var(--ui);
+  color: var(--ink);
+}
+
+.help-lesson-card ol {
+  margin: 0;
+  padding-left: 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font: 500 12.5px/1.65 var(--ui);
+  color: var(--ink-2);
+}
+
+.help-lesson-card ol strong {
+  color: var(--ink);
+}
+
+.help-lesson-tag {
+  margin: 0;
+  font: 600 11.5px/1.6 var(--ui);
+  color: var(--ink-3);
+}
+
+.help-lesson-outcome {
+  margin: 0;
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: #eef7f4;
+  border: 1px solid #cfe6df;
+  font: 600 11.5px/1.6 var(--ui);
+  color: #0f5a52;
+}
+
+.help-lesson-subhead {
+  margin: 20px 0 4px;
+  font: 800 14px/1.35 var(--ui);
+  color: var(--ink);
+}
+
+.help-lesson-values {
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: #fffdfa;
+  padding: 4px 16px;
+}
+
+
 .help-section-footer {
   padding-top: 4px;
 }
@@ -1688,6 +1774,9 @@ input {
 @media (max-width: 900px) {
   .help-quick { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .help-examples { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .help-lesson-methods { grid-template-columns: 1fr; }
+  .help-lesson-map { grid-template-columns: 1fr; }
+  .help-shot-lesson-map { height: 320px; }
   .help-top { padding: 20px; }
   .help-body { padding: 18px 20px 24px; }
   .help-title { font-size: 24px; }
