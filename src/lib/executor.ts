@@ -1000,6 +1000,11 @@ export class Runner {
       }
       case 'object_found':
         return detectorState.found(String(block.getFieldValue('LABEL') ?? 'any'));
+      case 'object_class_count':
+        return detectorState.classCount(
+          String(block.getFieldValue('LABEL') ?? 'any'),
+          String(block.getFieldValue('CLASS') ?? ''),
+        );
       case 'object_value':
         return this.objectValue(
           String(block.getFieldValue('PROP') ?? 'count'),

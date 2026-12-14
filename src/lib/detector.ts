@@ -950,6 +950,21 @@ class DetectorState {
     return this.count(label) > 0;
   }
 
+  /** Count detections matching detector label and (optionally) classifier class. */
+  classCount(label: string, className: string) {
+    const wantClass = (className || '').trim().toLowerCase();
+    let total = 0;
+    for (const item of this.results) {
+      if (label !== 'any' && item.label !== label) continue;
+      if (wantClass && wantClass !== 'any') {
+        const got = (item.classLabel || '').trim().toLowerCase();
+        if (got !== wantClass) continue;
+      }
+      total += 1;
+    }
+    return total;
+  }
+
   /** Crop a single detection box out of a source image. */
   cropBox(source: ImageData, item: Detection): HTMLCanvasElement | null {
     const left = clamp(Math.floor(item.x), 0, source.width - 1);

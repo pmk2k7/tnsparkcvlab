@@ -191,6 +191,7 @@ const CATEGORIES: Category[] = [
       { name: 'detect objects', use: 'Runs object detection on the current image/frame.' },
       { name: 'classify detected', use: 'Runs the loaded classifier on every detected box (or a chosen label). The preview stays the same and each box label becomes e.g. "person: student 96%".' },
       { name: 'object (label / class / class confidence / confidence / x / y / width / height / count)', use: 'Reads detection results for a found object, including the classifier result when "classify detected" was used.' },
+      { name: 'count [label] with class [name]', use: 'Counts how many detected boxes match a detector label and a classifier class (e.g. person + student). Use after detect + classify detected.' },
       { name: 'crop object', use: 'Crops the image to one detected object so you can inspect or process it further (replaces the preview). For many boxes, prefer "classify detected".' },
     ],
   },

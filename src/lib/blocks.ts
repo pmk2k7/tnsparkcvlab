@@ -2788,6 +2788,20 @@ Blockly.common.defineBlocks({
       this.setTooltip('How many objects of this label were detected (any = all objects).');
     },
   },
+  object_class_count: {
+    init(this: Blockly.Block) {
+      this.appendDummyInput()
+        .appendField('count')
+        .appendField(new Blockly.FieldDropdown(objectLabelMenu), 'LABEL')
+        .appendField('with class')
+        .appendField(new Blockly.FieldTextInput('student'), 'CLASS');
+      this.setOutput(true, 'Number');
+      this.setStyle('object_style');
+      this.setTooltip(
+        'Count detected objects whose detector label matches (e.g. person) and whose classifier class matches (e.g. student). Use after "detect objects" + "classify detected".',
+      );
+    },
+  },
   object_summary: {
     init(this: Blockly.Block) {
       this.appendDummyInput().appendField('counts of each object');

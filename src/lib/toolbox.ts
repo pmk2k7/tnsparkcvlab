@@ -168,6 +168,7 @@ export const toolbox: Blockly.utils.toolbox.ToolboxDefinition = {
         { kind: 'block', type: 'object_detect' },
         { kind: 'block', type: 'object_classify' },
         { kind: 'block', type: 'object_value' },
+        { kind: 'block', type: 'object_class_count' },
         { kind: 'block', type: 'object_crop' },
       ],
     },
