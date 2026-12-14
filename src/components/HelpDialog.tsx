@@ -226,6 +226,19 @@ const EXAMPLES = [
     steps: ['Load an image.', 'Add Object → "find regions" (choose color/dark/bright).', 'Keep boxes on to see each object, or use "drawn region" values with Show → "draw box".'],
     tip: 'Tip: The lesson at the end of this guide ("Draw Boxes on Objects Without Training") walks through both methods step by step.',
   },
+  {
+    title: '7) Multi-Model Pipeline (Detector + Classifier)',
+    steps: [
+      'Load an image or turn on the camera.',
+      'Add Object → "object load" (choose COCO-SSD to find general objects like person, car, or apple).',
+      'Add Object → "detect objects" (confidence 0.35, boxes on).',
+      'Add Classify → "load classifier" (paste your Teachable Machine share link or packaged model.json).',
+      'Add Object → "crop object" (choose the detected label, e.g. "person" or "car").',
+      'Add Classify → "classify image" (threshold 0.7) to inspect the cropped object.',
+      'Add Show → "show value" with Classify → "class" to print the sub-classification (e.g. Student vs Public, or Sedan vs SUV).',
+    ],
+    tip: 'Tip: This combines object detection (where is it?) with image classification (what kind of object is it?) into a single pipeline.',
+  },
 ];
 
 export function HelpDialog() {
