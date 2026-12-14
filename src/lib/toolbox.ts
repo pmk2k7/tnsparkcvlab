@@ -133,6 +133,40 @@ export const toolbox: Blockly.utils.toolbox.ToolboxDefinition = {
     },
     {
       kind: 'category',
+      name: 'Classify',
+      categorystyle: 'model_category',
+      contents: [
+        { kind: 'block', type: 'model_load' },
+        { kind: 'block', type: 'model_predict' },
+        { kind: 'block', type: 'model_value' },
+      ],
+    },
+    {
+      kind: 'category',
+      name: 'Object',
+      categorystyle: 'object_category',
+      contents: [
+        // Classical computer vision first: colour / dark / bright region
+        // finding and the regions the student draws by mouse. None of these
+        // needs a trained model.
+        { kind: 'label', text: 'Classic' },
+        { kind: 'block', type: 'spots_find' },
+        { kind: 'block', type: 'spots_value' },
+        { kind: 'block', type: 'roi_track' },
+        { kind: 'block', type: 'roi_value' },
+        { kind: 'sep' },
+        // Deep-learning detectors come after the classic tools.
+        { kind: 'label', text: 'Train' },
+        { kind: 'button', text: 'Train YOLO', callbackkey: 'CVLAB_TRAIN_YOLO' },
+        { kind: 'label', text: 'Detect' },
+        { kind: 'block', type: 'object_load' },
+        { kind: 'block', type: 'object_detect' },
+        { kind: 'block', type: 'object_value' },
+        { kind: 'block', type: 'object_crop' },
+      ],
+    },
+    {
+      kind: 'category',
       name: 'Human',
       categorystyle: 'humanbody_category',
       contents: [
@@ -166,40 +200,6 @@ export const toolbox: Blockly.utils.toolbox.ToolboxDefinition = {
         { kind: 'block', type: 'sat_clouds' },
         { kind: 'block', type: 'sat_satellite' },
         { kind: 'block', type: 'sat_cloud_path' },
-      ],
-    },
-    {
-      kind: 'category',
-      name: 'Classify',
-      categorystyle: 'model_category',
-      contents: [
-        { kind: 'block', type: 'model_load' },
-        { kind: 'block', type: 'model_predict' },
-        { kind: 'block', type: 'model_value' },
-      ],
-    },
-    {
-      kind: 'category',
-      name: 'Object',
-      categorystyle: 'object_category',
-      contents: [
-        // Classical computer vision first: colour / dark / bright region
-        // finding and the regions the student draws by mouse. None of these
-        // needs a trained model.
-        { kind: 'label', text: 'Classic' },
-        { kind: 'block', type: 'spots_find' },
-        { kind: 'block', type: 'spots_value' },
-        { kind: 'block', type: 'roi_track' },
-        { kind: 'block', type: 'roi_value' },
-        { kind: 'sep' },
-        // Deep-learning detectors come after the classic tools.
-        { kind: 'label', text: 'Train' },
-        { kind: 'button', text: 'Train YOLO', callbackkey: 'CVLAB_TRAIN_YOLO' },
-        { kind: 'label', text: 'Detect' },
-        { kind: 'block', type: 'object_load' },
-        { kind: 'block', type: 'object_detect' },
-        { kind: 'block', type: 'object_value' },
-        { kind: 'block', type: 'object_crop' },
       ],
     },
   ],
