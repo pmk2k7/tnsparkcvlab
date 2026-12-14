@@ -4,6 +4,7 @@ import * as cocoSsd from '@tensorflow-models/coco-ssd';
 export type ObjectKind = 'coco' | 'tfjs';
 
 export type Detection = {
+  /** Original detector label (e.g. person, car, apple). */
   label: string;
   confidence: number;
   /** Box position and size in preview pixels. */
@@ -11,6 +12,10 @@ export type Detection = {
   y: number;
   width: number;
   height: number;
+  /** Optional classifier result for this detection (e.g. student, sedan, ripe). */
+  classLabel?: string;
+  /** Confidence of the classifier result, 0-1. */
+  classConfidence?: number;
 };
 
 type YoloLayout = 'yolov5' | 'yolov8';
@@ -550,7 +555,11 @@ export function drawDetections(canvas: HTMLCanvasElement, results: Detection[]) 
     const colour = BOX_COLORS[index % BOX_COLORS.length];
     ctx.strokeStyle = colour;
     ctx.strokeRect(item.x, item.y, item.width, item.height);
-    const caption = `${item.label} ${Math.round(item.confidence * 100)}%`;
+    // If a classifier was run for this box, show "detected: class 96%".
+    // Otherwise show the detector label and detector confidence.
+    const caption = item.classLabel
+      ? `${item.label}: ${item.classLabel} ${Math.round((item.classConfidence ?? 0) * 100)}%`
+      : `${item.label} ${Math.round(item.confidence * 100)}%`;
     const padding = Math.round(4 * scale);
     const textWidth = ctx.measureText(caption).width;
     const textHeight = Math.round(14 * scale);
@@ -941,10 +950,8 @@ class DetectorState {
     return this.count(label) > 0;
   }
 
-  crop(source: ImageData, label: string): HTMLCanvasElement | null {
-    const item = this.best(label);
-    if (!item) return null;
-
+  /** Crop a single detection box out of a source image. */
+  cropBox(source: ImageData, item: Detection): HTMLCanvasElement | null {
     const left = clamp(Math.floor(item.x), 0, source.width - 1);
     const top = clamp(Math.floor(item.y), 0, source.height - 1);
     const right = clamp(Math.ceil(item.x + item.width), left + 1, source.width);
@@ -962,6 +969,35 @@ class DetectorState {
     crop.height = height;
     crop.getContext('2d')?.drawImage(full, left, top, width, height, 0, 0, width, height);
     return crop;
+  }
+
+  crop(source: ImageData, label: string): HTMLCanvasElement | null {
+    const item = this.best(label);
+    if (!item) return null;
+    return this.cropBox(source, item);
+  }
+
+  /**
+   * Run a classifier on every detected box that matches `label`.
+   * This keeps the stage image untouched and stores the class label on each
+   * detection so overlays can show e.g. "person: student 96%".
+   */
+  async classify(
+    source: ImageData,
+    label: string,
+    predict: (canvas: HTMLCanvasElement) => Promise<{ className: string; probability: number }>,
+  ): Promise<Array<{ detection: Detection; className: string; probability: number }>> {
+    const out: Array<{ detection: Detection; className: string; probability: number }> = [];
+    for (const item of this.results) {
+      if (label !== 'any' && item.label !== label) continue;
+      const crop = this.cropBox(source, item);
+      if (!crop) continue;
+      const res = await predict(crop);
+      item.classLabel = res.className;
+      item.classConfidence = res.probability;
+      out.push({ detection: item, className: res.className, probability: res.probability });
+    }
+    return out;
   }
 }
 

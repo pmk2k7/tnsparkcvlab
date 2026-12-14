@@ -2726,6 +2726,8 @@ Blockly.common.defineBlocks({
             ['list', 'summary'],
             ['types', 'types'],
             ['label', 'label'],
+            ['class', 'class'],
+            ['class confidence', 'class_confidence'],
             ['x', 'x'],
             ['y', 'y'],
             ['width', 'w'],
@@ -2742,7 +2744,7 @@ Blockly.common.defineBlocks({
       this.setOutput(true, null);
       this.setStyle('object_style');
       this.setTooltip(
-        'Read a detection: count, summary list, number of labels, box label / position / size / confidence, box colour, traffic signal or whether the label was found.',
+        'Read a detection: count, summary list, number of labels, box label / position / size / confidence, classifier class, box colour, traffic signal or whether the label was found.',
       );
     },
   },
@@ -2899,6 +2901,19 @@ Blockly.common.defineBlocks({
       this.setTooltip('True when at least one object with this label was detected.');
     },
   },
+  object_classify: {
+    init(this: Blockly.Block) {
+      this.appendDummyInput()
+        .appendField('classify detected')
+        .appendField(new Blockly.FieldDropdown(objectLabelMenu), 'LABEL');
+      this.setPreviousStatement(true, null);
+      this.setNextStatement(true, null);
+      this.setStyle('object_style');
+      this.setTooltip(
+        'Run the loaded classifier on every detected box that matches this label. The preview stays the same and each box label becomes e.g. "person: student 96%". Load a detector, detect objects, then load a classifier before this block.',
+      );
+    },
+  },
   object_crop: {
     init(this: Blockly.Block) {
       this.appendDummyInput()
@@ -2908,7 +2923,7 @@ Blockly.common.defineBlocks({
       this.setNextStatement(true, null);
       this.setStyle('object_style');
       this.setTooltip(
-        'Cut out the best matching detection so later model / image blocks work on just that object.',
+        'Cut out the best matching detection so later model / image blocks work on just that object. For many boxes at once, use "classify detected" instead.',
       );
     },
   },

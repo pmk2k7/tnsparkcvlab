@@ -169,6 +169,7 @@ const STREAM_HANDLED = new Set([
   'object_detect',
   'object_draw',
   'object_crop',
+  'object_classify',
   'spots_find',
   'spots_draw',
   'box_manual',
@@ -731,6 +732,10 @@ export class Runner {
         return detectorState.types();
       case 'label':
         return found ? found.label : '';
+      case 'class':
+        return found?.classLabel ?? '';
+      case 'class_confidence':
+        return found?.classConfidence ?? 0;
       case 'x':
         return found ? Math.round(found.x) : 0;
       case 'y':
@@ -2202,6 +2207,48 @@ export class Runner {
         this.hooks.log(`Object confidence threshold ${value.toFixed(2)}`, 'info');
         break;
       }
+      case 'object_classify': {
+        if (!modelState.isLoaded) {
+          this.hooks.log('Load a classifier before classifying detections.', 'warn');
+          break;
+        }
+        if (!stage.frame) {
+          this.hooks.log('Detect objects first — the preview is empty.', 'warn');
+          break;
+        }
+        const label = String(block.getFieldValue('LABEL') ?? 'any');
+        const results = detectorState.getResults().filter((item) => label === 'any' || item.label === label);
+        if (!results.length) {
+          this.hooks.log(`No “${label}” detections to classify. Run detect objects first.`, 'warn');
+          break;
+        }
+        try {
+          const classified = await detectorState.classify(stage.frame, label, (canvas) =>
+            modelState.predict(canvas),
+          );
+          stage.redraw();
+          if (detectorState.shouldDrawBoxes) {
+            drawDetections(stage.frameCanvas, detectorState.getResults());
+          }
+          stage.refresh();
+          if (classified.length) {
+            const summary = classified
+              .slice(0, 4)
+              .map((r) => `${r.detection.label}→${r.className} ${Math.round(r.probability * 100)}%`)
+              .join(', ');
+            this.hooks.log(
+              `Classified ${classified.length} object${classified.length === 1 ? '' : 's'}: ${summary}${classified.length > 4 ? '…' : ''}`,
+              'ok',
+            );
+          } else {
+            this.hooks.log('No matching detections were classified.', 'warn');
+          }
+        } catch (error) {
+          const reason = error instanceof Error ? error.message : String(error);
+          this.hooks.log(`Classification failed: ${reason}`, 'error');
+        }
+        break;
+      }
       case 'object_crop': {
         const label = String(block.getFieldValue('LABEL') ?? 'any');
         if (!stage.frame) {
@@ -3030,6 +3077,7 @@ export class Runner {
       (b) => b.type === 'model_threshold' || b.type === 'model_smooth',
     );
     const objectDetectBlocks = blocks.filter((b) => b.type === 'object_detect');
+    const objectClassifyBlocks = blocks.filter((b) => b.type === 'object_classify');
     const objectDrawBlocks = blocks.filter((b) => b.type === 'object_draw');
     const objectThresholdBlocks = blocks.filter((b) => b.type === 'object_threshold');
     const objectCropBlocks = blocks.filter((b) => b.type === 'object_crop');
@@ -3043,6 +3091,7 @@ export class Runner {
       !modelPredictBlocks.length &&
       !modelSettingBlocks.length &&
       !objectDetectBlocks.length &&
+      !objectClassifyBlocks.length &&
       !objectDrawBlocks.length &&
       !objectThresholdBlocks.length &&
       !objectCropBlocks.length &&
@@ -3105,12 +3154,38 @@ export class Runner {
             const label = String(block.getFieldValue('LABEL') ?? 'any');
             detectorState.setCrop(detectorState.crop(base, label));
           }
+          // Multi-model pipeline: classify each detected box without replacing the stage.
+          if (objectClassifyBlocks.length && modelState.isLoaded) {
+            for (const block of objectClassifyBlocks) {
+              const label = String(block.getFieldValue('LABEL') ?? 'any');
+              try {
+                await detectorState.classify(base, label, (canvas) => modelState.predict(canvas));
+              } catch {
+                /* keep detector boxes even if classification fails for one frame */
+              }
+            }
+          }
         } catch (error) {
           const reason = error instanceof Error ? error.message : String(error);
           this.hooks.log(`Detection failed: ${reason}`, 'error');
         }
       }
       // Redraw the cached boxes every frame so they do not flash between detections.
+      if (detectorState.shouldDrawBoxes) {
+        drawDetections(stage.frameCanvas, detectorState.getResults());
+        stage.refresh();
+      }
+    } else if (objectClassifyBlocks.length && modelState.isLoaded && stage.hasImage && stage.frame) {
+      // Classify existing detections even when no detect block is in this live chain.
+      const base = stage.frame;
+      for (const block of objectClassifyBlocks) {
+        const label = String(block.getFieldValue('LABEL') ?? 'any');
+        try {
+          await detectorState.classify(base, label, (canvas) => modelState.predict(canvas));
+        } catch {
+          /* ignore transient classification errors */
+        }
+      }
       if (detectorState.shouldDrawBoxes) {
         drawDetections(stage.frameCanvas, detectorState.getResults());
         stage.refresh();
