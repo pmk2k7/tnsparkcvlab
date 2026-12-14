@@ -454,11 +454,29 @@ export function HelpDialog() {
                 <p className="help-block-use">Draws your own rectangle anywhere. Plug <em>drawn region</em> x / y / width / height into it to mark an object, or type numbers by hand.</p>
               </div>
               <div className="help-block-row">
+                <div className="help-block-name"><strong>Object → manual box (x1, y1, x2, y2, colour, thickness)</strong></div>
+                <p className="help-block-use">Draw your own box from one corner to the other. Use it as the answer you compare the detected region with.</p>
+              </div>
+              <div className="help-block-row">
+                <div className="help-block-name"><strong>Object → check overlap</strong></div>
+                <p className="help-block-use">Compares your manual box with the best matching region: draws the detected box, your box and the shared area, then shows IoU % / intersection / union in the preview.</p>
+              </div>
+              <div className="help-block-row">
+                <div className="help-block-name"><strong>Object → overlap (IoU % / intersection area / union area)</strong></div>
+                <p className="help-block-use">The same numbers as a value — plug into <em>show value</em> or a comparison. IoU 100% means the two boxes match exactly.</p>
+              </div>
+              <div className="help-block-row">
                 <div className="help-block-name"><strong>Show → show value / show text</strong></div>
                 <p className="help-block-use">Print the count or area on the preview, e.g. “Spots found: 4”.</p>
               </div>
             </div>
 
+            <div className="help-note">
+              <strong>Manual box + IoU:</strong> add <em>load image → find regions</em> first, then <em>manual box</em> with the
+              x1, y1, x2, y2 corners of the object, then <em>check overlap</em>. The preview shows the detected box (orange), your
+              box (dashed) and the shared area (yellow) with IoU %, intersection and union in <em>px²</em>. Use
+              <em> Object → overlap</em> with <em>show value</em> when you only want the number.
+            </div>
             <div className="help-note">
               <strong>Choosing a mode:</strong> <em>coloured spots</em> compares colour, so use it for leaves, fruit, stains and
               traffic signs. <em>dark areas</em> and <em>bright areas</em> compare each pixel with its neighbours — ideal for

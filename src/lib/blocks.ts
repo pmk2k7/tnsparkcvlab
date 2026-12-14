@@ -3030,6 +3030,60 @@ Blockly.common.defineBlocks({
       );
     },
   },
+  box_manual: {
+    init(this: Blockly.Block) {
+      this.appendDummyInput()
+        .appendField('manual box')
+        .appendField('x1')
+        .appendField(new Blockly.FieldNumber(80, 0, 100000, 1), 'X1')
+        .appendField('y1')
+        .appendField(new Blockly.FieldNumber(60, 0, 100000, 1), 'Y1')
+        .appendField('x2')
+        .appendField(new Blockly.FieldNumber(320, 0, 100000, 1), 'X2')
+        .appendField('y2')
+        .appendField(new Blockly.FieldNumber(260, 0, 100000, 1), 'Y2');
+      addColourAndThickness(this);
+      // A blue dashed box stands out on most pictures; students can still
+      // change it with the colour dropdown.
+      this.getField('COLOUR')?.setValue('#3B82F6');
+      this.setPreviousStatement(true, null);
+      this.setNextStatement(true, null);
+      this.setStyle('object_style');
+      this.setTooltip(
+        'Draw your own box from corner (x1, y1) to corner (x2, y2) in picture pixels. Use it as the answer you compare the detected region with.',
+      );
+    },
+  },
+  box_overlap_value: {
+    init(this: Blockly.Block) {
+      this.appendDummyInput()
+        .appendField('overlap')
+        .appendField(
+          new Blockly.FieldDropdown([
+            ['IoU %', 'iou'],
+            ['intersection area', 'intersection'],
+            ['union area', 'union'],
+          ]),
+          'PROP',
+        );
+      this.setOutput(true, 'Number');
+      this.setStyle('object_style');
+      this.setTooltip(
+        'Compare your manual box with the best matching region from find regions: intersection area (px²), union area (px²) or IoU % (100 = perfect match).',
+      );
+    },
+  },
+  box_overlap_show: {
+    init(this: Blockly.Block) {
+      this.appendDummyInput().appendField('check overlap');
+      this.setPreviousStatement(true, null);
+      this.setNextStatement(true, null);
+      this.setStyle('object_style');
+      this.setTooltip(
+        'Draw the detected region, your manual box and the shared area on the preview, then show intersection, union and IoU % in the preview window.',
+      );
+    },
+  },
 });
 
 /* ------------------------------------------------------------------ */

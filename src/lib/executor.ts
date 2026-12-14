@@ -21,6 +21,14 @@ import { trackerState, updateTrackedPoint, drawTrackMarkers } from './tracker';
 import { roiState } from './roiTracker';
 import { drawSpots, spotState, type RegionMode } from './spots';
 import {
+  formatArea,
+  intersectionBox,
+  manualBoxState,
+  normaliseBox,
+  overlapReport,
+  type PixelBox,
+} from './boxes';
+import {
   applyChannelGain,
   adjustBrightnessContrast,
   adjustHsv,
@@ -163,6 +171,8 @@ const STREAM_HANDLED = new Set([
   'object_crop',
   'spots_find',
   'spots_draw',
+  'box_manual',
+  'box_overlap_show',
 ]);
 
 export class Runner {
@@ -579,6 +589,7 @@ export class Runner {
     this.soundAt.clear();
     detectorState.resetRun();
     spotState.resetRun();
+    manualBoxState.resetRun();
     roiState.resetForRun();
     this.hooks.setRunning(true);
     this.hooks.log('Run started', 'info');
@@ -993,6 +1004,8 @@ export class Runner {
         return String(block.getFieldValue('PROP') ?? 'count') === 'area'
           ? spotState.area()
           : spotState.count();
+      case 'box_overlap_value':
+        return this.overlapValue(String(block.getFieldValue('PROP') ?? 'iou'));
       case 'roi_value':
         return roiState.value(
           String(block.getFieldValue('PROP') ?? 'count'),
@@ -1790,6 +1803,14 @@ export class Runner {
         await this.drawShape(block);
         break;
       }
+      case 'box_manual': {
+        await this.drawShape(block);
+        break;
+      }
+      case 'box_overlap_show': {
+        await this.checkOverlap();
+        break;
+      }
       case 'display_clear_drawings': {
         if (stage.hasImage) stage.redraw();
         this.hooks.log('Drawings cleared from the preview', 'info');
@@ -2395,7 +2416,29 @@ export class Runner {
     ctx.lineWidth = thickness;
     ctx.lineCap = 'round';
 
-    if (block.type === 'display_draw_box') {
+    if (block.type === 'box_manual') {
+      const box = normaliseBox(
+        this.numberField(block, 'X1', 0),
+        this.numberField(block, 'Y1', 0),
+        this.numberField(block, 'X2', 0),
+        this.numberField(block, 'Y2', 0),
+      );
+      manualBoxState.set(box, colour, thickness);
+      ctx.setLineDash([10, 7]);
+      ctx.strokeRect(box.x1, box.y1, box.x2 - box.x1, box.y2 - box.y1);
+      ctx.setLineDash([]);
+      this.drawBoxLabel(ctx, box, 'manual box', colour);
+      if (!quiet) {
+        this.hooks.log(
+          `Manual box x1 ${Math.round(box.x1)}, y1 ${Math.round(box.y1)}, x2 ${Math.round(box.x2)}, y2 ${Math.round(box.y2)}`,
+          'info',
+        );
+      }
+    } else if (block.type === 'box_overlap_show') {
+      ctx.restore();
+      await this.checkOverlap(quiet, refresh);
+      return;
+    } else if (block.type === 'display_draw_box') {
       const x = await read('X');
       const y = await read('Y');
       const width = Math.max(0, await read('W'));
@@ -2424,6 +2467,146 @@ export class Runner {
 
     ctx.restore();
     if (refresh) stage.refresh();
+  }
+
+  /** Small caption above a box, matching the style used by drawSpots. */
+  private drawBoxLabel(
+    ctx: CanvasRenderingContext2D,
+    box: PixelBox,
+    text: string,
+    colour: string,
+  ) {
+    const scale = Math.max(1, stage.frameCanvas.width / 640);
+    const fontSize = Math.max(12, Math.round(14 * scale));
+    ctx.save();
+    ctx.font = `700 ${fontSize}px "Segoe UI", Inter, system-ui, sans-serif`;
+    ctx.textBaseline = 'bottom';
+    ctx.textAlign = 'left';
+    const width = ctx.measureText(text).width;
+    const height = fontSize + Math.round(6 * scale);
+    const top = Math.max(0, box.y1 - height);
+    ctx.fillStyle = 'rgba(15, 23, 42, 0.78)';
+    ctx.fillRect(box.x1, top, width + Math.round(10 * scale), height);
+    ctx.fillStyle = colour;
+    ctx.fillText(text, box.x1 + Math.round(5 * scale), top + height - Math.round(3 * scale));
+    ctx.restore();
+  }
+
+  /** The detected region that overlaps the manual box the most. */
+  private bestDetectedBox(): PixelBox | null {
+    const manual = manualBoxState.current;
+    if (!manual) return null;
+    let best: PixelBox | null = null;
+    let bestIou = -1;
+    for (const spot of spotState.getSpots()) {
+      const box: PixelBox = {
+        x1: spot.x,
+        y1: spot.y,
+        x2: spot.x + spot.width,
+        y2: spot.y + spot.height,
+      };
+      const { iou } = overlapReport(manual, box);
+      if (iou > bestIou) {
+        bestIou = iou;
+        best = box;
+      }
+    }
+    return best;
+  }
+
+  /** `overlap` value block: intersection / union area or IoU % with the best region. */
+  private overlapValue(prop: string): number {
+    const manual = manualBoxState.current;
+    const detected = this.bestDetectedBox();
+    if (!manual || !detected) return 0;
+    const report = overlapReport(manual, detected);
+    if (prop === 'intersection') return report.intersection;
+    if (prop === 'union') return report.union;
+    return report.iou;
+  }
+
+  /**
+   * `check overlap` block: draw the detected region, the manual box and the
+   * shared area, then show IoU / intersection / union on the preview.
+   */
+  private async checkOverlap(quiet = false, refresh = true) {
+    const manual = manualBoxState.current;
+    if (!manual) {
+      if (!quiet) this.hooks.log('Add a “manual box” block before “check overlap”.', 'warn');
+      return;
+    }
+    const ctx = stage.frameCanvas.getContext('2d');
+    if (!ctx) return;
+    const detected = this.bestDetectedBox();
+    if (!detected) {
+      if (!quiet) {
+        this.hooks.log(
+          'No regions to compare — add “find regions” above this block and run again.',
+          'warn',
+        );
+      }
+      return;
+    }
+
+    const report = overlapReport(manual, detected);
+    const shared = intersectionBox(manual, detected);
+
+    ctx.save();
+    ctx.setLineDash([]);
+    ctx.lineWidth = 2;
+    ctx.strokeStyle = '#F97316';
+    ctx.strokeRect(detected.x1, detected.y1, detected.x2 - detected.x1, detected.y2 - detected.y1);
+    this.drawBoxLabel(ctx, detected, 'detected', '#FDBA74');
+
+    ctx.strokeStyle = manualBoxState.drawColour;
+    ctx.lineWidth = manualBoxState.drawThickness;
+    ctx.setLineDash([10, 7]);
+    ctx.strokeRect(manual.x1, manual.y1, manual.x2 - manual.x1, manual.y2 - manual.y1);
+    ctx.setLineDash([]);
+    this.drawBoxLabel(ctx, manual, 'manual box', manualBoxState.drawColour);
+
+    if (shared) {
+      ctx.fillStyle = 'rgba(234, 179, 8, 0.35)';
+      ctx.fillRect(shared.x1, shared.y1, shared.x2 - shared.x1, shared.y2 - shared.y1);
+      ctx.strokeStyle = '#EAB308';
+      ctx.lineWidth = 2;
+      ctx.strokeRect(shared.x1, shared.y1, shared.x2 - shared.x1, shared.y2 - shared.y1);
+    }
+    ctx.restore();
+
+    this.drawInfoCard(ctx, [
+      `IoU ${report.iou.toFixed(1)}%`,
+      `intersection ${formatArea(report.intersection)}`,
+      `union ${formatArea(report.union)}`,
+    ]);
+
+    const msg = `IoU ${report.iou.toFixed(1)}% · intersection ${formatArea(report.intersection)} · union ${formatArea(report.union)}`;
+    stage.setDisplay(`IoU ${report.iou.toFixed(1)}%`);
+    if (!quiet) this.hooks.log(msg, 'ok');
+    if (refresh) stage.refresh();
+  }
+
+  /** Small results card in the bottom-left corner of the preview. */
+  private drawInfoCard(ctx: CanvasRenderingContext2D, lines: string[]) {
+    if (!lines.length) return;
+    const scale = Math.max(1, stage.frameCanvas.width / 640);
+    const fontSize = Math.max(12, Math.round(14 * scale));
+    const pad = Math.round(8 * scale);
+    const gap = Math.round(4 * scale);
+    const lineHeight = fontSize + gap;
+    ctx.save();
+    ctx.font = `700 ${fontSize}px "Segoe UI", Inter, system-ui, sans-serif`;
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'top';
+    const width = Math.max(...lines.map((line) => ctx.measureText(line).width));
+    const height = lines.length * lineHeight + pad * 2 - gap;
+    const x = pad;
+    const y = Math.max(pad, stage.frameCanvas.height - height - pad);
+    ctx.fillStyle = 'rgba(15, 23, 42, 0.82)';
+    ctx.fillRect(x, y, width + pad * 2, height);
+    ctx.fillStyle = '#FFFFFF';
+    lines.forEach((line, index) => ctx.fillText(line, x + pad, y + pad + index * lineHeight));
+    ctx.restore();
   }
 
   private downloadStageImage(name: string) {
@@ -2822,7 +3005,9 @@ export class Runner {
         b.type === 'display_draw_box' ||
         b.type === 'display_draw_line' ||
         b.type === 'display_draw_circle' ||
-        b.type === 'display_clear_drawings',
+        b.type === 'display_clear_drawings' ||
+        b.type === 'box_manual' ||
+        b.type === 'box_overlap_show',
     );
     const modelPredictBlocks = blocks.filter((b) => b.type === 'model_predict');
     const actionBlocks = blocks.filter(
