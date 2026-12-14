@@ -1669,17 +1669,15 @@ input {
 }
 
 .help-lesson-map {
-  display: grid;
-  grid-template-columns: 300px minmax(0, 1fr);
-  gap: 18px;
-  align-items: start;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
   margin: 4px 0 18px;
 }
 
 .help-shot-lesson-map {
-  height: 400px;
-  object-fit: cover;
-  object-position: top;
+  width: 100%;
+  max-width: 560px;
   border-radius: 12px;
 }
 
@@ -1776,7 +1774,6 @@ input {
   .help-examples { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .help-lesson-methods { grid-template-columns: 1fr; }
   .help-lesson-map { grid-template-columns: 1fr; }
-  .help-shot-lesson-map { height: 320px; }
   .help-top { padding: 20px; }
   .help-body { padding: 18px 20px 24px; }
   .help-title { font-size: 24px; }

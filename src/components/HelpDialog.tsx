@@ -223,7 +223,7 @@ const EXAMPLES = [
   {
     title: '6) Find and label objects (no training)',
     steps: ['Load an image.', 'Add Object → "find regions" (choose color/dark/bright).', 'Keep boxes on to see each object, or use "drawn region" values with Show → "draw box".'],
-    tip: 'Tip: The lesson above ("Draw Boxes on Objects Without Training") walks through both methods step by step.',
+    tip: 'Tip: The lesson at the end of this guide ("Draw Boxes on Objects Without Training") walks through both methods step by step.',
   },
 ];
 
@@ -293,6 +293,57 @@ export function HelpDialog() {
               <strong>Tip:</strong> Start with <em>Events → when ▶ clicked</em>, then add a <em>Media</em> block (like <em>load image</em> or <em>video camera</em>). Use <em>forever</em> when you want live camera/video processing.
             </div>
           </section>
+          <section className="help-section">
+            <h3 className="help-h3">Block Reference (All Categories)</h3>
+            <p className="help-muted">Each category below shows its blocks with a picture, the block name, and what it does.</p>
+            <div className="help-categories">
+              {CATEGORIES.map((cat) => (
+                <article key={cat.id} className="help-category" id={`help-cat-${cat.id}`}>
+                  <div className="help-category-head">
+                    <span className="help-cat-dot" style={{ background: cat.color }} />
+                    <div>
+                      <h4 className="help-cat-title">{cat.title}</h4>
+                      <p className="help-cat-desc">{cat.description}</p>
+                    </div>
+                  </div>
+                  <div className="help-category-body">
+                    <figure className="help-figure help-figure-compact">
+                      <img src={cat.image} alt={cat.imageAlt} className="help-shot help-shot-cat" loading="lazy" />
+                      <figcaption>{cat.title} blocks</figcaption>
+                    </figure>
+                    <div className="help-block-list">
+                      {cat.blocks.map((b) => (
+                        <div key={b.name} className="help-block-row">
+                          <div className="help-block-name">
+                            <span className="help-block-pill" style={{ borderColor: cat.color, color: cat.color }}>{cat.title}</span>
+                            <strong>{b.name}</strong>
+                          </div>
+                          <p className="help-block-use">{b.use}</p>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                </article>
+              ))}
+            </div>
+          </section>
+
+          <section className="help-section">
+            <h3 className="help-h3">Small Examples &amp; Tips</h3>
+            <p className="help-muted">Try these mini-projects to learn the workflow step by step.</p>
+            <div className="help-examples">
+              {EXAMPLES.map((ex) => (
+                <div key={ex.title} className="help-example-card">
+                  <h4>{ex.title}</h4>
+                  <ol>
+                    {ex.steps.map((step, i) => <li key={i}>{step}</li>)}
+                  </ol>
+                  <p className="help-example-tip">{ex.tip}</p>
+                </div>
+              ))}
+            </div>
+          </section>
+
 
           <section className="help-section" id="help-lesson-classical">
             <h3 className="help-h3">Lesson: Draw Boxes on Objects Without Training (Classic CV)</h3>
@@ -342,7 +393,7 @@ export function HelpDialog() {
                 </p>
                 <figure className="help-figure">
                   <img
-                    src="/help/lesson-classical-boxes.png"
+                    src="/help/lesson-classical-boxes.jpg"
                     alt="Leaf with four orange boxes drawn around the detected spots and a run log line reading Found 4 regions"
                     className="help-shot"
                     loading="lazy"
@@ -377,7 +428,7 @@ export function HelpDialog() {
                 </figure>
                 <figure className="help-figure">
                   <img
-                    src="/help/lesson-drawn-region.png"
+                    src="/help/lesson-drawn-region.jpg"
                     alt="Preview with a cyan dashed box labelled Object 1 around a leaf"
                     className="help-shot"
                     loading="lazy"
@@ -417,57 +468,6 @@ export function HelpDialog() {
               <strong>When to train a model instead:</strong> classic CV follows colour and brightness rules. If your objects
               look different in every photo (many shapes, cluttered backgrounds), label a few pictures and use
               <em> Object → Train YOLO</em>. You can still start with this lesson to check that your camera and pictures work.
-            </div>
-          </section>
-
-          <section className="help-section">
-            <h3 className="help-h3">Block Reference (All Categories)</h3>
-            <p className="help-muted">Each category below shows its blocks with a picture, the block name, and what it does.</p>
-            <div className="help-categories">
-              {CATEGORIES.map((cat) => (
-                <article key={cat.id} className="help-category" id={`help-cat-${cat.id}`}>
-                  <div className="help-category-head">
-                    <span className="help-cat-dot" style={{ background: cat.color }} />
-                    <div>
-                      <h4 className="help-cat-title">{cat.title}</h4>
-                      <p className="help-cat-desc">{cat.description}</p>
-                    </div>
-                  </div>
-                  <div className="help-category-body">
-                    <figure className="help-figure help-figure-compact">
-                      <img src={cat.image} alt={cat.imageAlt} className="help-shot help-shot-cat" loading="lazy" />
-                      <figcaption>{cat.title} blocks</figcaption>
-                    </figure>
-                    <div className="help-block-list">
-                      {cat.blocks.map((b) => (
-                        <div key={b.name} className="help-block-row">
-                          <div className="help-block-name">
-                            <span className="help-block-pill" style={{ borderColor: cat.color, color: cat.color }}>{cat.title}</span>
-                            <strong>{b.name}</strong>
-                          </div>
-                          <p className="help-block-use">{b.use}</p>
-                        </div>
-                      ))}
-                    </div>
-                  </div>
-                </article>
-              ))}
-            </div>
-          </section>
-
-          <section className="help-section">
-            <h3 className="help-h3">Small Examples &amp; Tips</h3>
-            <p className="help-muted">Try these mini-projects to learn the workflow step by step.</p>
-            <div className="help-examples">
-              {EXAMPLES.map((ex) => (
-                <div key={ex.title} className="help-example-card">
-                  <h4>{ex.title}</h4>
-                  <ol>
-                    {ex.steps.map((step, i) => <li key={i}>{step}</li>)}
-                  </ol>
-                  <p className="help-example-tip">{ex.tip}</p>
-                </div>
-              ))}
             </div>
           </section>
 
