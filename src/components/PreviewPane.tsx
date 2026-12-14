@@ -1087,21 +1087,22 @@ function drawDisplayText(
   h: number,
 ) {
   if (!text) return;
-  const size = Math.max(20, Math.min(64, Math.round(Math.min(w, h) * 0.12)));
-  const pad = Math.max(8, size * 0.25);
+  // Keep the readout compact so it never covers the picture: roughly the same
+  // size as normal preview labels instead of a poster-sized number.
+  const size = Math.max(13, Math.min(20, Math.round(Math.min(w, h) * 0.035)));
+  const padX = Math.max(7, Math.round(size * 0.45));
+  const padY = Math.max(4, Math.round(size * 0.28));
   ctx.save();
   ctx.font = `700 ${size}px ${UI_FONT}`;
   ctx.textAlign = 'left';
   ctx.textBaseline = 'top';
-  // Pin the result to the top-left corner of the frame.
-  const tx = x + pad;
-  const ty = y + pad;
-  // Dark outline so the text stays readable on any picture.
-  ctx.lineWidth = Math.max(3, size * 0.12);
-  ctx.strokeStyle = 'rgba(0,0,0,0.75)';
-  ctx.lineJoin = 'round';
-  ctx.strokeText(text, tx, ty);
+  const textW = ctx.measureText(text).width;
+  const boxX = x + 10;
+  const boxY = y + 10;
+  ctx.fillStyle = 'rgba(15, 23, 42, 0.72)';
+  roundRect(ctx, boxX, boxY, textW + padX * 2, size + padY * 2, Math.round(size * 0.35));
+  ctx.fill();
   ctx.fillStyle = '#FFFFFF';
-  ctx.fillText(text, tx, ty);
+  ctx.fillText(text, boxX + padX, boxY + padY);
   ctx.restore();
 }

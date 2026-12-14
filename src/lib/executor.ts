@@ -2427,7 +2427,7 @@ export class Runner {
       ctx.setLineDash([10, 7]);
       ctx.strokeRect(box.x1, box.y1, box.x2 - box.x1, box.y2 - box.y1);
       ctx.setLineDash([]);
-      this.drawBoxLabel(ctx, box, 'manual box', colour);
+      this.drawBoxLabel(ctx, box, 'my box', colour);
       if (!quiet) {
         this.hooks.log(
           `Manual box x1 ${Math.round(box.x1)}, y1 ${Math.round(box.y1)}, x2 ${Math.round(box.x2)}, y2 ${Math.round(box.y2)}`,
@@ -2532,7 +2532,7 @@ export class Runner {
   private async checkOverlap(quiet = false, refresh = true) {
     const manual = manualBoxState.current;
     if (!manual) {
-      if (!quiet) this.hooks.log('Add a “manual box” block before “check overlap”.', 'warn');
+      if (!quiet) this.hooks.log('Add a “my box” block before “check overlap”.', 'warn');
       return;
     }
     const ctx = stage.frameCanvas.getContext('2d');
@@ -2563,7 +2563,7 @@ export class Runner {
     ctx.setLineDash([10, 7]);
     ctx.strokeRect(manual.x1, manual.y1, manual.x2 - manual.x1, manual.y2 - manual.y1);
     ctx.setLineDash([]);
-    this.drawBoxLabel(ctx, manual, 'manual box', manualBoxState.drawColour);
+    this.drawBoxLabel(ctx, manual, 'my box', manualBoxState.drawColour);
 
     if (shared) {
       ctx.fillStyle = 'rgba(234, 179, 8, 0.35)';

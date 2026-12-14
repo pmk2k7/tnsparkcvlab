@@ -454,7 +454,7 @@ export function HelpDialog() {
                 <p className="help-block-use">Draws your own rectangle anywhere. Plug <em>drawn region</em> x / y / width / height into it to mark an object, or type numbers by hand.</p>
               </div>
               <div className="help-block-row">
-                <div className="help-block-name"><strong>Object → manual box (x1, y1, x2, y2, colour, thickness)</strong></div>
+                <div className="help-block-name"><strong>Object → my box (x1, y1, x2, y2, colour, thickness)</strong></div>
                 <p className="help-block-use">Draw your own box from one corner to the other. Use it as the answer you compare the detected region with.</p>
               </div>
               <div className="help-block-row">
@@ -472,7 +472,7 @@ export function HelpDialog() {
             </div>
 
             <div className="help-note">
-              <strong>Manual box + IoU:</strong> add <em>load image → find regions</em> first, then <em>manual box</em> with the
+              <strong>Manual box + IoU:</strong> add <em>load image → find regions</em> first, then <em>my box</em> with the
               x1, y1, x2, y2 corners of the object, then <em>check overlap</em>. The preview shows the detected box (orange), your
               box (dashed) and the shared area (yellow) with IoU %, intersection and union in <em>px²</em>. Use
               <em> Object → overlap</em> with <em>show value</em> when you only want the number.

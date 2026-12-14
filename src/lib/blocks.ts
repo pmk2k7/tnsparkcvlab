@@ -3033,15 +3033,15 @@ Blockly.common.defineBlocks({
   box_manual: {
     init(this: Blockly.Block) {
       this.appendDummyInput()
-        .appendField('manual box')
+        .appendField('my box')
         .appendField('x1')
-        .appendField(new Blockly.FieldNumber(80, 0, 100000, 1), 'X1')
+        .appendField(new Blockly.FieldNumber(80, 0, 9999, 1), 'X1')
         .appendField('y1')
-        .appendField(new Blockly.FieldNumber(60, 0, 100000, 1), 'Y1')
+        .appendField(new Blockly.FieldNumber(60, 0, 9999, 1), 'Y1')
         .appendField('x2')
-        .appendField(new Blockly.FieldNumber(320, 0, 100000, 1), 'X2')
+        .appendField(new Blockly.FieldNumber(320, 0, 9999, 1), 'X2')
         .appendField('y2')
-        .appendField(new Blockly.FieldNumber(260, 0, 100000, 1), 'Y2');
+        .appendField(new Blockly.FieldNumber(260, 0, 9999, 1), 'Y2');
       addColourAndThickness(this);
       // A blue dashed box stands out on most pictures; students can still
       // change it with the colour dropdown.
@@ -3061,8 +3061,8 @@ Blockly.common.defineBlocks({
         .appendField(
           new Blockly.FieldDropdown([
             ['IoU %', 'iou'],
-            ['intersection area', 'intersection'],
-            ['union area', 'union'],
+            ['intersection', 'intersection'],
+            ['union', 'union'],
           ]),
           'PROP',
         );
