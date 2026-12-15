@@ -1,0 +1,8 @@
+﻿{
+  "name": "leaf-spot-demo",
+  "type": "detector",
+  "format": "tfjs",
+  "labels": ["leaf_spot"],
+  "createdAt": "2026-12-15T00:00:00Z",
+  "note": "Demo YOLOv8n model trained on 4 leaf images (1 box each). Exported via onnx2tf+tensorflowjs fallback."
+}

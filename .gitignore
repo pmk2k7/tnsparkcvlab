@@ -35,3 +35,7 @@ trainer/datasets/
 trainer/.venv/
 *.pt
 
+
+# Local TFJS export venv
+trainer/.tfjs-venv/
+calibration_image_sample_data_*.npy

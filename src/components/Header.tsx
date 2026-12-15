@@ -7,6 +7,7 @@ import {
   saveLocal,
   serialize,
 } from '../lib/project';
+import { exportRaspberryPiPython } from '../lib/piExport';
 import { buildStarter } from '../lib/starter';
 import { useLab } from '../lib/store';
 
@@ -45,6 +46,18 @@ export function Header() {
     } catch {
       notify('Copy this link: ' + url, 8000);
     }
+  };
+
+  const handleExportPi = () => {
+    if (!workspace) return;
+    const code = exportRaspberryPiPython(workspace);
+    const blob = new Blob([code], { type: 'text/x-python;charset=utf-8' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = 'main.py';
+    a.click();
+    URL.revokeObjectURL(a.href);
+    notify('main.py downloaded. Copy to Raspberry Pi and run: python3 main.py', 8000);
   };
 
   const handleImport = async (file: File | undefined) => {
@@ -91,6 +104,9 @@ export function Header() {
         </button>
         <button type="button" className="btn ghost" onClick={handleExport}>
           Export
+        </button>
+        <button type="button" className="btn ghost" onClick={handleExportPi} title="Download Raspberry Pi Python (main.py)">
+          Pi Python
         </button>
         <button type="button" className="btn ghost help-btn" onClick={() => setShowHelp(true)} aria-label="Open help guide">
           ? Help

@@ -187,12 +187,103 @@ def main():
             raise SystemExit("Training finished but best.pt not found.")
 
         model2 = YOLO(str(best))
-        export_res = model2.export(format="tfjs", imgsz=args.imgsz)
-        export_dir = Path(str(export_res)) if export_res else (job_dir / "runs" / "train" / "weights")
-        if export_dir.is_file():
-            export_dir = export_dir.parent
+        export_dir = None
+        export_error = None
+        try:
+            export_res = model2.export(format="tfjs", imgsz=args.imgsz)
+            export_dir = Path(str(export_res)) if export_res else (job_dir / "runs" / "train" / "weights")
+            if export_dir.is_file():
+                export_dir = export_dir.parent
+        except Exception as e:
+            export_error = e
+            print(f"Direct TFJS export failed: {e}", flush=True)
 
-        files = find_model_files(export_dir)
+        files = find_model_files(export_dir) if export_dir else []
+        if not files:
+            # Fallback: build a real TF SavedModel, then convert with tensorflowjs in a clean venv.
+            status("export", 88, "Direct TFJS export failed; converting SavedModel -> TFJS (clean venv)...")
+
+            onnx_path = job_dir / "runs" / "train" / "weights" / "best.onnx"
+            if not onnx_path.exists():
+                alts = list((job_dir/"runs").rglob("best.onnx"))
+                if alts:
+                    onnx_path = alts[0]
+
+            # Ensure we have a real TF SavedModel (must contain saved_model.pb)
+            saved_dir = None
+            try:
+                saved_res = model2.export(format="saved_model", imgsz=args.imgsz)
+                saved_dir = Path(str(saved_res)) if saved_res else None
+                if saved_dir and saved_dir.is_file():
+                    saved_dir = saved_dir.parent
+            except Exception as e2:
+                print(f"SavedModel export call failed: {e2}", flush=True)
+            if not saved_dir or not (saved_dir / "saved_model.pb").exists():
+                cand = job_dir / "runs" / "train" / "weights" / "best_saved_model"
+                if cand.exists() and (cand / "saved_model.pb").exists():
+                    saved_dir = cand
+            if (not saved_dir or not (saved_dir / "saved_model.pb").exists()) and onnx_path.exists():
+                # Build a real SavedModel from ONNX (robust path)
+                sm_out = job_dir / "runs" / "train" / "weights" / "best_saved_model_tf"
+                if sm_out.exists():
+                    shutil.rmtree(sm_out)
+                sm_out.mkdir(parents=True, exist_ok=True)
+                cmd_onnx = [sys.executable, "-m", "onnx2tf", "-i", str(onnx_path), "-o", str(sm_out), "-osd", "-fdosm", "--non_verbose"]
+                code, lines = run(cmd_onnx, cwd=str(job_dir), log_file=log_path)
+                if code == 0 and (sm_out / "saved_model.pb").exists():
+                    saved_dir = sm_out
+                else:
+                    print("onnx2tf saved_model build failed or incomplete; will try existing export dir.", flush=True)
+            if not saved_dir or not saved_dir.exists():
+                raise SystemExit(f"TFJS export failed ({export_error}) and SavedModel was not found for fallback.")
+
+            # Dedicated clean venv for tensorflowjs conversion (avoids system package conflicts)
+            venv_dir = Path(__file__).resolve().parent / ".tfjs-venv"
+            venv_py = venv_dir / ("Scripts/python.exe" if os.name == "nt" else "bin/python")
+            if not venv_py.exists():
+                status("export", 89, "Creating clean TFJS conversion venv (first time)...")
+                code, lines = run([sys.executable, "-m", "venv", str(venv_dir)], cwd=str(job_dir), log_file=log_path)
+                if code != 0:
+                    raise SystemExit("Failed to create TFJS venv. " + "\n".join(lines[-10:]))
+            # Install converter deps (idempotent; pip cache keeps this fast)
+            run([str(venv_py), "-m", "pip", "install", "--upgrade", "pip"], cwd=str(job_dir), log_file=log_path)
+            code, lines = run([str(venv_py), "-m", "pip", "install", "tensorflowjs", "setuptools"], cwd=str(job_dir), log_file=log_path)
+            if code != 0:
+                raise SystemExit("Failed to install tensorflowjs in clean venv. " + "\n".join(lines[-15:]))
+
+            tfjs_out = job_dir / "runs" / "train" / "weights" / "best_web_model"
+            if tfjs_out.exists():
+                shutil.rmtree(tfjs_out)
+            tfjs_out.mkdir(parents=True, exist_ok=True)
+
+            # Wrapper handles numpy/tensorflow_hub compat quirks seen on some Python setups
+            conv_py = work_dir / "_tfjs_convert.py"
+            conv_py.write_text(
+                "import numpy as np, types, sys\n"
+                "if not hasattr(np,'object'): np.object = object\n"
+                "if not hasattr(np,'bool'): np.bool = bool\n"
+                "try:\n"
+                "    import tensorflow_hub as _hub\n"
+                "except Exception:\n"
+                "    hub = types.ModuleType('tensorflow_hub')\n"
+                "    hub.estimator = types.ModuleType('tensorflow_hub.estimator')\n"
+                "    sys.modules['tensorflow_hub'] = hub\n"
+                "    sys.modules['tensorflow_hub.estimator'] = hub.estimator\n"
+                "    sys.modules.setdefault('tensorflow_hub.feature_column', types.ModuleType('tensorflow_hub.feature_column'))\n"
+                "    sys.modules.setdefault('tensorflow_hub.feature_column_v2', types.ModuleType('tensorflow_hub.feature_column_v2'))\n"
+                "from tensorflowjs.converters.tf_saved_model_conversion_v2 import convert_tf_saved_model\n"
+                "convert_tf_saved_model(sys.argv[1], sys.argv[2], signature_def='serving_default', saved_model_tags='serve')\n"
+                "print('CONVERT_OK')\n",
+                encoding="utf-8",
+            )
+            cmd = [str(venv_py), str(conv_py), str(saved_dir), str(tfjs_out)]
+            code, lines = run(cmd, cwd=str(job_dir), log_file=log_path)
+            if code != 0:
+                tail = "\n".join(lines[-20:])
+                raise SystemExit(f"TFJS converter failed after SavedModel export. {export_error}\n{tail}")
+            export_dir = tfjs_out
+            files = find_model_files(export_dir)
+
         if not files:
             # fallback: search whole job dir
             files = find_model_files(job_dir)

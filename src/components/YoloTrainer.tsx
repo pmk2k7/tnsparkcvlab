@@ -107,9 +107,10 @@ export function YoloTrainer() {
   const notify = useLab((s) => s.notify);
   const [images, setImages] = useState<ImgItem[]>([]);
   const [current, setCurrent] = useState(0);
-  const [labels, setLabels] = useState<string[]>(['object']);
-  const [label, setLabel] = useState('object');
+  const [labels, setLabels] = useState<string[]>([]);
+  const [label, setLabel] = useState('');
   const [newLabel, setNewLabel] = useState('');
+  const [trainNotice, setTrainNotice] = useState('');
   const [trainBusy, setTrainBusy] = useState(false);
   const [trainProgress, setTrainProgress] = useState(0);
   const [trainMsg, setTrainMsg] = useState('');
@@ -282,6 +283,7 @@ export function YoloTrainer() {
   }
   function onDown(e: React.MouseEvent<HTMLCanvasElement>) {
     if (!item) return;
+    if (!label.trim()) { notify('Add a label name first, then draw boxes.'); return; }
     const p = pos(e);
     setDrag({ sx: p.x, sy: p.y, x: p.x, y: p.y, w: 0, h: 0 });
   }
@@ -416,6 +418,7 @@ export function YoloTrainer() {
     const totalBoxes = images.reduce((n, img) => n + img.boxes.length, 0);
     if (totalBoxes === 0) { notify('Draw at least one box on an image before creating model.'); return; }
 
+    setTrainNotice('Needs Python 3.10+ installed. First run may download packages (ultralytics/TFJS) and can take time. Internet recommended. Output: model.json + .bin');
     setTrainBusy(true);
     setTrainProgress(2);
     setTrainMsg('Checking local Python...');
@@ -426,6 +429,7 @@ export function YoloTrainer() {
         setTrainBusy(false);
         setTrainProgress(0);
         setTrainMsg('');
+        setTrainNotice('');
         notify('Python 3.10+ is not installed. Please install Python, then try again.', 8000);
         return;
       }
@@ -639,6 +643,15 @@ export function YoloTrainer() {
           </button>
         </div>
 
+        <div style={{ marginTop: -2, marginBottom: 10, fontSize: 12, color: '#78716c', lineHeight: 1.45 }}>
+          Needs: Python 3.10+ installed. First run may download packages (ultralytics/TFJS) and take time; internet recommended. Output: <code>model.json + .bin</code>.
+        </div>
+
+        {trainNotice && (trainBusy || trainMsg) && (
+          <div style={{ marginBottom: 8, background: '#fffbeb', border: '1px solid #fde68a', color: '#92400e', borderRadius: 10, padding: '9px 12px', fontSize: 12, lineHeight: 1.45 }}>
+            {trainNotice}
+          </div>
+        )}
         {(trainBusy || trainMsg) && (
           <div style={{ marginBottom: 10, background: '#fff', border: '1px solid #e7e5e4', borderRadius: 10, padding: '10px 12px' }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', gap: 10, marginBottom: 6, fontSize: 13, color: '#44403c' }}>
@@ -694,6 +707,7 @@ export function YoloTrainer() {
                 minWidth: 140,
               }}
             >
+              {labels.length === 0 && <option value="">Add label first...</option>}
               {labels.map((l) => (
                 <option key={l} value={l}>
                   {l}

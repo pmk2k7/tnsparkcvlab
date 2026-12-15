@@ -1,5 +1,5 @@
 {
-  "generated": "2026-12-12T16:25:37.806Z",
+  "generated": "2026-12-15T09:27:36.561Z",
   "folders": [
     {
       "folder": "Leaf",
@@ -188,6 +188,15 @@
         {
           "file": "rice-sample.png",
           "thumb": "sample_image/thumbs/Rice/rice-sample.jpg"
+        }
+      ]
+    },
+    {
+      "folder": "objects",
+      "files": [
+        {
+          "file": "people-gate.jpg",
+          "thumb": "sample_image/objects/people-gate.jpg"
         }
       ]
     },

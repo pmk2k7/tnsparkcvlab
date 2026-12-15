@@ -1,0 +1,9 @@
+{
+  "name": "leaf-spot-demo-v2",
+  "type": "detector",
+  "format": "tfjs",
+  "labels": [
+    "leaf_spot"
+  ],
+  "createdAt": "2026-12-15T07:56:47Z"
+}
