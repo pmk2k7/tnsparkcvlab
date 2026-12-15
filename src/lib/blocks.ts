@@ -2955,6 +2955,7 @@ Blockly.common.defineBlocks({
         .appendField(
           new Blockly.FieldDropdown([
             ['coloured spots', 'spots'],
+            ['masked blobs', 'blobs'],
             ['dark areas', 'dark'],
             ['bright areas', 'bright'],
           ]),

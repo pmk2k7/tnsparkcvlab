@@ -650,7 +650,7 @@ export function findSpots(source: ImageData, minAreaPercent = 0.3): SpotResult {
 }
 
 /** What kind of region a `find regions` block should look for. */
-export type RegionMode = 'spots' | 'dark' | 'bright';
+export type RegionMode = 'spots' | 'dark' | 'bright' | 'blobs';
 
 /**
  * Generic tonal region finder for any picture — X-ray, MRI, microscopy, a
@@ -766,9 +766,137 @@ function findTonalRegions(
  * One entry point for the `find regions` block: coloured spots keep the leaf
  * pipeline, while dark / bright regions work on any picture.
  */
+
+/**
+ * Connected-component blobs for masked/thresholded images.
+ * Foreground is detected by alpha (if transparency exists) or by non-black pixels.
+ * This is generic: works for color masks, thresholded images, and other solid regions.
+ */
+function findBlobRegions(source: ImageData, minAreaPercent: number): SpotResult {
+  const { width: sourceWidth, height: sourceHeight } = source;
+  const empty: SpotResult = { spots: [], areaPercent: 0, leafPercent: 0, leafBox: null };
+  if (!sourceWidth || !sourceHeight) return empty;
+
+  const scale = Math.min(1, ANALYSIS_EDGE / Math.max(sourceWidth, sourceHeight));
+  const width = Math.max(1, Math.round(sourceWidth * scale));
+  const height = Math.max(1, Math.round(sourceHeight * scale));
+  const total = width * height;
+  const data = source.data;
+  const minPercent = Math.min(5, Math.max(0.05, minAreaPercent));
+
+  let transparentCount = 0;
+  for (let y = 0; y < height; y += 1) {
+    const sy = Math.min(sourceHeight - 1, Math.floor((y + 0.5) / scale));
+    for (let x = 0; x < width; x += 1) {
+      const sx = Math.min(sourceWidth - 1, Math.floor((x + 0.5) / scale));
+      const i = (sy * sourceWidth + sx) * 4;
+      if (data[i + 3] < 200) transparentCount += 1;
+    }
+  }
+  const useAlpha = transparentCount > total * 0.01;
+
+  const mask = new Uint8Array(total);
+  let fgCount = 0;
+  for (let y = 0; y < height; y += 1) {
+    const sy = Math.min(sourceHeight - 1, Math.floor((y + 0.5) / scale));
+    for (let x = 0; x < width; x += 1) {
+      const sx = Math.min(sourceWidth - 1, Math.floor((x + 0.5) / scale));
+      const i = (sy * sourceWidth + sx) * 4;
+      const a = data[i + 3];
+      const lum = data[i] * 0.299 + data[i + 1] * 0.587 + data[i + 2] * 0.114;
+      const isFg = useAlpha ? a > 10 : (a > 10 && lum > 15);
+      if (isFg) {
+        mask[y * width + x] = 1;
+        fgCount += 1;
+      }
+    }
+  }
+
+  const minPixels = Math.max(6, Math.round((total * minPercent) / 100));
+  const labels = new Int32Array(total).fill(-1);
+  const raw: Array<{ minX: number; minY: number; maxX: number; maxY: number; area: number }> = [];
+  const stack: number[] = [];
+
+  for (let p = 0; p < total; p += 1) {
+    if (mask[p] === 0 || labels[p] !== -1) continue;
+    let minX = width, minY = height, maxX = 0, maxY = 0, area = 0;
+    const id = raw.length;
+    labels[p] = id;
+    stack.length = 0;
+    stack.push(p);
+    while (stack.length) {
+      const cur = stack.pop() as number;
+      const x = cur % width;
+      const y = (cur / width) | 0;
+      area += 1;
+      if (x < minX) minX = x;
+      if (y < minY) minY = y;
+      if (x > maxX) maxX = x;
+      if (y > maxY) maxY = y;
+      if (x > 0) {
+        const nb = cur - 1;
+        if (mask[nb] && labels[nb] === -1) { labels[nb] = id; stack.push(nb); }
+      }
+      if (x + 1 < width) {
+        const nb = cur + 1;
+        if (mask[nb] && labels[nb] === -1) { labels[nb] = id; stack.push(nb); }
+      }
+      if (y > 0) {
+        const nb = cur - width;
+        if (mask[nb] && labels[nb] === -1) { labels[nb] = id; stack.push(nb); }
+      }
+      if (y + 1 < height) {
+        const nb = cur + width;
+        if (mask[nb] && labels[nb] === -1) { labels[nb] = id; stack.push(nb); }
+      }
+    }
+    if (area < minPixels) continue;
+    raw.push({ minX, minY, maxX, maxY, area });
+  }
+
+  raw.sort((a, b) => b.area - a.area);
+  const capped = raw.slice(0, MAX_SPOTS);
+  const invScale = 1 / scale;
+  const spots: Spot[] = capped.map((b) => {
+    const x = Math.max(0, Math.floor(b.minX * invScale));
+    const y = Math.max(0, Math.floor(b.minY * invScale));
+    const widthPx = Math.min(sourceWidth - x, Math.ceil((b.maxX - b.minX + 1) * invScale));
+    const heightPx = Math.min(sourceHeight - y, Math.ceil((b.maxY - b.minY + 1) * invScale));
+    const pixels = Math.round(b.area * invScale * invScale);
+    return {
+      x,
+      y,
+      width: Math.max(1, widthPx),
+      height: Math.max(1, heightPx),
+      pixels,
+      fill: Math.min(1, pixels / Math.max(1, widthPx * heightPx)),
+    };
+  });
+
+  const areaPercent = (fgCount / Math.max(1, total)) * 100;
+  let leafBox: Spot | null = null;
+  if (spots.length > 0) {
+    let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+    for (const b of spots) {
+      if (b.x < minX) minX = b.x;
+      if (b.y < minY) minY = b.y;
+      if (b.x + b.width > maxX) maxX = b.x + b.width;
+      if (b.y + b.height > maxY) maxY = b.y + b.height;
+    }
+    const bw = Math.max(1, maxX - minX);
+    const bh = Math.max(1, maxY - minY);
+    leafBox = { x: minX, y: minY, width: bw, height: bh, pixels: fgCount, fill: Math.min(1, fgCount / Math.max(1, bw * bh)) };
+  }
+
+  return { spots, areaPercent, leafPercent: areaPercent, leafBox };
+}
+
 export function findRegions(source: ImageData, mode: RegionMode, minAreaPercent = 0.3): SpotResult {
   if (mode === 'dark' || mode === 'bright') {
     return findTonalRegions(source, mode, minAreaPercent);
+  }
+  if (mode === 'blobs') {
+    return findBlobRegions(source, minAreaPercent);
   }
   return findSpots(source, minAreaPercent);
 }

@@ -2313,12 +2313,16 @@ export class Runner {
         }
         const count = spotState.count();
         const unit = mode === 'spots' ? 'leaf' : 'picture';
+        const suggestion =
+          mode === 'spots'
+            ? 'lower min size %, or try dark / bright / masked blobs'
+            : mode === 'blobs'
+              ? 'lower min size %, or check the mask/threshold'
+              : 'lower min size %, or try coloured spots / masked blobs';
         this.hooks.log(
           count
-            ? `Found ${count} region${count === 1 ? '' : 's'} · ${found.areaPercent}% of ${unit}`
-            : `No matching regions found — lower min size %, or try ${
-                mode === 'spots' ? 'dark / bright areas' : 'the coloured spots mode'
-              }`,
+            ? `Found ${count} region${count === 1 ? '' : 's'} - ${found.areaPercent.toFixed(1)}% of ${unit}`
+            : `No matching regions found - ${suggestion}`,
           count ? 'ok' : 'warn',
         );
         break;
