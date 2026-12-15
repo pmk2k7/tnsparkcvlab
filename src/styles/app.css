@@ -1185,6 +1185,10 @@ input {
   }
 }
 
+/* Mobile-only tabs / collapse panels (desktop unaffected) */
+.mobile-tabs { display: none; }
+.preview-pane-shell { display: contents; }
+
 @media (max-width: 900px) {
   body {
     overflow: auto;
@@ -1193,6 +1197,87 @@ input {
   .app {
     height: auto;
     min-height: 100dvh;
+  }
+
+  .mobile-tabs {
+    display: flex;
+    gap: 8px;
+    padding: 8px 12px 0;
+    background: var(--bg);
+    border-bottom: 1px solid var(--line);
+  }
+  .mobile-tab {
+    flex: 1 1 0;
+    border: 1px solid var(--line);
+    background: #fff;
+    color: var(--ink);
+    border-radius: 10px 10px 0 0;
+    padding: 10px 12px;
+    font: inherit;
+    font-weight: 700;
+    cursor: pointer;
+  }
+  .mobile-tab.active {
+    background: #111827;
+    color: #fff;
+    border-color: #111827;
+  }
+
+  .main {
+    grid-template-columns: 1fr;
+    grid-template-rows: minmax(0, 1fr);
+    min-height: calc(100dvh - 120px);
+  }
+  .main .workspace-pane.mobile-inactive,
+  .main .preview-pane-shell.mobile-inactive {
+    display: none !important;
+  }
+  .main .workspace-pane.mobile-active,
+  .main .preview-pane-shell.mobile-active {
+    display: block;
+    min-height: calc(100dvh - 140px);
+  }
+  .preview-pane-shell.mobile-active { display: block; }
+  .preview-pane-shell.mobile-active .preview-pane {
+    min-height: calc(100dvh - 140px);
+    border-top: none;
+  }
+  .workspace-pane.mobile-active {
+    min-height: calc(100dvh - 140px);
+  }
+
+  /* Bottom-sheet style toolbox on mobile */
+  .workspace-pane .blocklyToolboxDiv {
+    left: 8px !important;
+    right: 8px !important;
+    top: auto !important;
+    bottom: 8px !important;
+    width: auto !important;
+    height: 110px !important;
+    border-radius: 14px;
+    border: 1px solid #d6d3d1;
+    box-shadow: 0 8px 24px rgba(0,0,0,0.12);
+    overflow-x: auto;
+    overflow-y: hidden;
+    z-index: 30;
+  }
+  .workspace-pane .blocklyToolboxContents {
+    display: flex !important;
+    flex-direction: row !important;
+    gap: 4px;
+    padding: 6px;
+  }
+  .workspace-pane .blocklyToolboxCategory {
+    min-width: 72px;
+  }
+  .workspace-pane .blocklyFlyout {
+    transform: translateY(-8px);
+  }
+  .workspace-pane .blocklyMainBackground {
+    /* leave room for bottom sheet */
+  }
+  .workspace-pane.mobile-active .blocklySvg {
+    padding-bottom: 130px;
   }
 
   .header {
@@ -1222,22 +1307,6 @@ input {
     margin-left: auto;
     flex-wrap: wrap;
     justify-content: flex-end;
-  }
-
-  .main {
-    grid-template-columns: 1fr;
-    grid-template-rows: minmax(52dvh, 62dvh) auto;
-    min-height: auto;
-  }
-
-  .workspace-pane {
-    min-height: 52dvh;
-  }
-
-  .preview-pane {
-    border-left: none;
-    border-top: 1px solid var(--line);
-    min-height: 44dvh;
   }
 
   .stage-wrap {
