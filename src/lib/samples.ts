@@ -38,84 +38,12 @@ const BUILTIN: Sample[] = [
  */
 type GalleryEntry = { file: string; name: string; id?: string };
 
-const LEAF_GALLERY: GalleryEntry[] = [
-  { file: '1000767738.jpg', name: 'Leaf 1 · spots', id: 'leaf-1' },
-  { file: '1000767739.jpg', name: 'Leaf 2 · dark patches', id: 'leaf-2' },
-  { file: '1000767740.jpg', name: 'Leaf 3 · holes', id: 'leaf-3' },
-  { file: '1000767741.jpg', name: 'Leaf 4 · curled', id: 'leaf-4' },
-  { file: 'apple1.jpg', name: 'Apple 1' },
-  { file: 'apple2.jpeg', name: 'Apple 2' },
-  { file: 'apple3.jpg', name: 'Apple 3' },
-  { file: 'apple4.jpeg', name: 'Apple 4' },
-  { file: 'apple5.jpeg', name: 'Apple 5' },
-  { file: 'banana1.jpg', name: 'Banana 1' },
-  { file: 'banana2.jpeg', name: 'Banana 2' },
-  { file: 'banana3.jpeg', name: 'Banana 3' },
-  { file: 'banana4.jpeg', name: 'Banana 4' },
-  { file: 'blueberry1.jpeg', name: 'Blueberry 1' },
-  { file: 'blueberry2.jpg', name: 'Blueberry 2' },
-  { file: 'blueberry3.jpg', name: 'Blueberry 3' },
-  { file: 'blueberry4.jpeg', name: 'Blueberry 4' },
-  { file: 'blueberry5.webp', name: 'Blueberry 5' },
-  { file: 'blueberry6.jpeg', name: 'Blueberry 6' },
-  { file: 'cherry1.jpeg', name: 'Cherry 1' },
-  { file: 'cherry2.jpeg', name: 'Cherry 2' },
-  { file: 'cherry3.jpeg', name: 'Cherry 3' },
-  { file: 'cherry4.jpeg', name: 'Cherry 4' },
-  { file: 'cherry5.jpeg', name: 'Cherry 5' },
-  { file: 'corn1.jpeg', name: 'Corn 1' },
-  { file: 'corn2.jpg', name: 'Corn 2' },
-  { file: 'corn3.jpeg', name: 'Corn 3' },
-  { file: 'corn4.jpg', name: 'Corn 4' },
-  { file: 'corn5.jpeg', name: 'Corn 5' },
-  { file: 'grape1.jpg', name: 'Grape 1' },
-  { file: 'grape2.jpeg', name: 'Grape 2' },
-  { file: 'grape3.jpeg', name: 'Grape 3' },
-  { file: 'grape4.jpeg', name: 'Grape 4' },
-  { file: 'grape5.jpeg', name: 'Grape 5' },
-  { file: 'images (2).jpeg', name: 'Leaf extra' },
-  { file: 'tomato.jpeg', name: 'Tomato leaf' },
-  { file: 'tomato1.jpg', name: 'Tomato 1' },
-  { file: 'tomato2.jpg', name: 'Tomato 2' },
-  { file: 'tomato3.jpeg', name: 'Tomato 3' },
-  { file: 'turmeric1.jpeg', name: 'Turmeric 1' },
-  { file: 'turmeric2.jpeg', name: 'Turmeric 2' },
-];
-
-const RICE_GALLERY: GalleryEntry[] = [
-  { file: 'brown-planthopper.jpg', name: 'Rice · Brown planthopper' },
-  { file: 'rice-blast-leaf.jpg', name: 'Rice · Leaf blast' },
-  { file: 'rice-blast-stalks.jpg', name: 'Rice · Stem blast' },
-  { file: 'rice-sample.png', name: 'Rice · Sample' },
-];
-
-const XRAY_GALLERY: GalleryEntry[] = [
-  { file: 'chest1.jpg', name: 'Chest 1' },
-  { file: 'chest2.jpeg', name: 'Chest 2' },
-  { file: 'chest3.jpg', name: 'Chest 3' },
-  { file: 'chest4.jpg', name: 'Chest 4' },
-  { file: 'chest5.jpg', name: 'Chest 5' },
-  { file: '23519-pelvis-x-ray.jpg', name: 'Pelvis' },
-  { file: 'x-ray-skull-from-right-side.jpg', name: 'Skull · side' },
-  { file: 'ddca3f92-4b8e-4672-bb6b-f3594ad4e304.jpg', name: 'X-ray extra 1' },
-  { file: 'images (5).jpeg', name: 'X-ray extra 2' },
-];
-
 /** Folder name → heading shown above its pictures. */
 const GROUP_TITLES: Record<string, string> = {
-  leaf: 'Leaf',
-  rice: 'Rice',
-  xray: 'X-ray',
+  traffic_sign: 'Traffic Sign',
 };
 
 const KNOWN = new Map<string, GalleryEntry>();
-for (const [folder, entries] of [
-  ['Leaf', LEAF_GALLERY],
-  ['Rice', RICE_GALLERY],
-  ['xray', XRAY_GALLERY],
-] as const) {
-  for (const entry of entries) KNOWN.set(`${folder}/${entry.file}`, entry);
-}
 
 function galleryId(file: string) {
   return `gal-${file
@@ -162,11 +90,7 @@ function sampleFromFile(folder: string, file: string, thumb?: string): Sample {
 }
 
 /** Used until `index.json` arrives (and if it cannot be fetched). */
-const FALLBACK_GALLERY: Sample[] = [
-  ...LEAF_GALLERY.map((entry) => sampleFromFile('Leaf', entry.file)),
-  ...RICE_GALLERY.map((entry) => sampleFromFile('Rice', entry.file)),
-  ...XRAY_GALLERY.map((entry) => sampleFromFile('xray', entry.file)),
-];
+const FALLBACK_GALLERY: Sample[] = [];
 
 type GalleryManifest = {
   folders?: Array<{ folder?: string; files?: Array<{ file?: string; thumb?: string }> }>;
