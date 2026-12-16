@@ -18,14 +18,14 @@ export type VideoClip = {
 };
 
 const BUILTIN: Sample[] = [
-  { id: 'color-chart', name: 'Colour chart', url: 'samples/color-chart.svg', builtin: true },
-  { id: 'shapes', name: 'Shapes', url: 'samples/shapes.svg', builtin: true },
-  { id: 'gradient', name: 'Gradient', url: 'samples/gradient.svg', builtin: true },
-  { id: 'sunset', name: 'Sunset', url: 'samples/sunset.svg', builtin: true },
-  { id: 'mountains', name: 'Mountains', url: 'samples/mountains.svg', builtin: true },
-  { id: 'text-card', name: 'Text card', url: 'samples/text-card.svg', builtin: true },
-  { id: 'checker', name: 'Checker', url: 'samples/checker.svg', builtin: true },
-  { id: 'fruit', name: 'Fruit', url: 'samples/fruit.svg', builtin: true },
+  { id: 'color-chart', name: 'Colour chart', url: 'samples/color-chart.svg', builtin: true, group: 'Samples' },
+  { id: 'shapes', name: 'Shapes', url: 'samples/shapes.svg', builtin: true, group: 'Samples' },
+  { id: 'gradient', name: 'Gradient', url: 'samples/gradient.svg', builtin: true, group: 'Samples' },
+  { id: 'sunset', name: 'Sunset', url: 'samples/sunset.svg', builtin: true, group: 'Samples' },
+  { id: 'mountains', name: 'Mountains', url: 'samples/mountains.svg', builtin: true, group: 'Samples' },
+  { id: 'text-card', name: 'Text card', url: 'samples/text-card.svg', builtin: true, group: 'Samples' },
+  { id: 'checker', name: 'Checker', url: 'samples/checker.svg', builtin: true, group: 'Samples' },
+  { id: 'fruit', name: 'Fruit', url: 'samples/fruit.svg', builtin: true, group: 'Samples' },
 ];
 
 /**
