@@ -1010,10 +1010,21 @@ export class Runner {
           String(block.getFieldValue('PROP') ?? 'count'),
           String(block.getFieldValue('LABEL') ?? 'any'),
         );
-      case 'spots_value':
-        return String(block.getFieldValue('PROP') ?? 'count') === 'area'
-          ? spotState.area()
-          : spotState.count();
+      case 'spots_value': {
+        const prop = String(block.getFieldValue('PROP') ?? 'count');
+        if (prop === 'area') return spotState.area();
+        if (prop === 'count') return spotState.count();
+        const spots = spotState.getSpots();
+        if (!spots.length) return 0;
+        const best = spots.reduce((a, b) => (a.width * a.height >= b.width * b.height ? a : b));
+        if (prop === 'x') return Math.round(best.x);
+        if (prop === 'y') return Math.round(best.y);
+        if (prop === 'width') return Math.round(best.width);
+        if (prop === 'height') return Math.round(best.height);
+        if (prop === 'x2') return Math.round(best.x + best.width);
+        if (prop === 'y2') return Math.round(best.y + best.height);
+        return 0;
+      }
       case 'box_overlap_value':
         return this.overlapValue(String(block.getFieldValue('PROP') ?? 'iou'));
       case 'roi_value':
@@ -2477,20 +2488,46 @@ export class Runner {
     ctx.lineCap = 'round';
 
     if (block.type === 'box_manual') {
-      const box = normaliseBox(
-        this.numberField(block, 'X1', 0),
-        this.numberField(block, 'Y1', 0),
-        this.numberField(block, 'X2', 0),
-        this.numberField(block, 'Y2', 0),
-      );
+      const mode = String(block.getFieldValue('MODE') ?? 'manual');
+      let box: PixelBox;
+      let fitted = false;
+      if (mode === 'region') {
+        const spots = spotState.getSpots();
+        if (spots.length > 0) {
+          // largest detected region/blob
+          const best = spots.reduce((a, b) => (a.width * a.height >= b.width * b.height ? a : b));
+          box = normaliseBox(best.x, best.y, best.x + best.width, best.y + best.height);
+          fitted = true;
+          // show fitted values on the block for clarity
+          block.setFieldValue(Math.round(box.x1), 'X1');
+          block.setFieldValue(Math.round(box.y1), 'Y1');
+          block.setFieldValue(Math.round(box.x2), 'X2');
+          block.setFieldValue(Math.round(box.y2), 'Y2');
+        } else {
+          if (!quiet) this.hooks.log('No detected region to fit. Run find regions first, or use manual mode.', 'warn');
+          box = normaliseBox(
+            this.numberField(block, 'X1', 0),
+            this.numberField(block, 'Y1', 0),
+            this.numberField(block, 'X2', 0),
+            this.numberField(block, 'Y2', 0),
+          );
+        }
+      } else {
+        box = normaliseBox(
+          this.numberField(block, 'X1', 0),
+          this.numberField(block, 'Y1', 0),
+          this.numberField(block, 'X2', 0),
+          this.numberField(block, 'Y2', 0),
+        );
+      }
       manualBoxState.set(box, colour, thickness);
       ctx.setLineDash([10, 7]);
       ctx.strokeRect(box.x1, box.y1, box.x2 - box.x1, box.y2 - box.y1);
       ctx.setLineDash([]);
-      this.drawBoxLabel(ctx, box, 'my box', colour);
+      this.drawBoxLabel(ctx, box, fitted ? 'my box (fit)' : 'my box', colour);
       if (!quiet) {
         this.hooks.log(
-          `Manual box x1 ${Math.round(box.x1)}, y1 ${Math.round(box.y1)}, x2 ${Math.round(box.x2)}, y2 ${Math.round(box.y2)}`,
+          `${fitted ? 'Manual box (fit to region)' : 'Manual box'} x1 ${Math.round(box.x1)}, y1 ${Math.round(box.y1)}, x2 ${Math.round(box.x2)}, y2 ${Math.round(box.y2)}`,
           'info',
         );
       }

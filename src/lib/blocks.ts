@@ -2987,13 +2987,19 @@ Blockly.common.defineBlocks({
           new Blockly.FieldDropdown([
             ['count', 'count'],
             ['area %', 'area'],
+            ['x', 'x'],
+            ['y', 'y'],
+            ['width', 'width'],
+            ['height', 'height'],
+            ['x2', 'x2'],
+            ['y2', 'y2'],
           ]),
           'PROP',
         );
       this.setOutput(true, 'Number');
       this.setStyle('object_style');
       this.setTooltip(
-        'Number of regions found, or how much of the picture they cover (coloured spots: share of the leaf).',
+        'Value from the largest detected region (run find regions first): count, area %, or box x/y/width/height/x2/y2.',
       );
     },
   },
@@ -3092,6 +3098,13 @@ Blockly.common.defineBlocks({
     init(this: Blockly.Block) {
       this.appendDummyInput()
         .appendField('my box')
+        .appendField(
+          new Blockly.FieldDropdown([
+            ['manual', 'manual'],
+            ['fit to region', 'region'],
+          ]),
+          'MODE',
+        )
         .appendField('x1')
         .appendField(new Blockly.FieldNumber(80, 0, 9999, 1), 'X1')
         .appendField('y1')
@@ -3108,7 +3121,7 @@ Blockly.common.defineBlocks({
       this.setNextStatement(true, null);
       this.setStyle('object_style');
       this.setTooltip(
-        'Draw your own box from corner (x1, y1) to corner (x2, y2) in picture pixels. Use it as the answer you compare the detected region with.',
+        'Draw your own box. Manual: use x1,y1,x2,y2. Fit to region: auto-use the largest detected region/blob box (run find regions first).',
       );
     },
   },
