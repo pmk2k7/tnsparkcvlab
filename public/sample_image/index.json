@@ -1,4 +1,22 @@
 {
-  "generated": "2026-12-16T15:02:22.088Z",
-  "folders": []
+  "generated": "2026-12-16T15:12:56.293Z",
+  "folders": [
+    {
+      "folder": "Traffic_Signal",
+      "files": [
+        {
+          "file": "Green_Sign.png",
+          "thumb": "sample_image/Traffic_Signal/Green_Sign.png"
+        },
+        {
+          "file": "Red_Sign.png",
+          "thumb": "sample_image/Traffic_Signal/Red_Sign.png"
+        },
+        {
+          "file": "Yellow_Sign.png",
+          "thumb": "sample_image/Traffic_Signal/Yellow_Sign.png"
+        }
+      ]
+    }
+  ]
 }
