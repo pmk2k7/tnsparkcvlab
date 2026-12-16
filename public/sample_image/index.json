@@ -1,5 +1,5 @@
 {
-  "generated": "2026-12-16T15:17:35.665Z",
+  "generated": "2026-12-16T15:24:40.549Z",
   "folders": [
     {
       "folder": "Traffic_Signal",
@@ -13,6 +13,10 @@
           "thumb": "sample_image/Traffic_Signal/Green_Sign.png"
         },
         {
+          "file": "Green_Signal_2.png",
+          "thumb": "sample_image/Traffic_Signal/Green_Signal_2.png"
+        },
+        {
           "file": "Red_Sign_1.png",
           "thumb": "sample_image/Traffic_Signal/Red_Sign_1.png"
         },
@@ -21,12 +25,20 @@
           "thumb": "sample_image/Traffic_Signal/Red_Sign.png"
         },
         {
+          "file": "Red_Signal_2.png",
+          "thumb": "sample_image/Traffic_Signal/Red_Signal_2.png"
+        },
+        {
           "file": "Yellow_Sign_1.png",
           "thumb": "sample_image/Traffic_Signal/Yellow_Sign_1.png"
         },
         {
           "file": "Yellow_Sign.png",
           "thumb": "sample_image/Traffic_Signal/Yellow_Sign.png"
+        },
+        {
+          "file": "Yellow_Signal_2.png",
+          "thumb": "sample_image/Traffic_Signal/Yellow_Signal_2.png"
         }
       ]
     }
