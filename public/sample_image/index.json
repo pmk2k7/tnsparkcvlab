@@ -201,30 +201,30 @@
       ]
     },
     {
-      "folder": "traficsign",
+      "folder": "Traffic_Sign",
       "files": [
         {
-          "file": "green_sign.png",
+          "file": "Green Signal.png",
           "thumb": "sample_image/traficsign/green_sign.png"
         },
         {
-          "file": "green.png",
+          "file": "Red Signal.png",
           "thumb": "sample_image/traficsign/green.png"
         },
         {
-          "file": "red_sign.png",
+          "file": "Yellow Singnal.png",
           "thumb": "sample_image/traficsign/red_sign.png"
         },
         {
-          "file": "red.png",
+          "file": "green_sign.png",
           "thumb": "sample_image/traficsign/red.png"
         },
         {
-          "file": "yellow_sign.png",
+          "file": "red_sign.png",
           "thumb": "sample_image/traficsign/yellow_sign.png"
         },
         {
-          "file": "yellow.png",
+          "file": "yellow_sign.png",
           "thumb": "sample_image/traficsign/yellow.png"
         }
       ]
