@@ -1,6 +1,27 @@
 {
-  "generated": "2026-12-16T15:24:40.549Z",
+  "generated": "2026-12-16T15:33:16.292Z",
   "folders": [
+    {
+      "folder": "Leaf",
+      "files": [
+        {
+          "file": "Apple_Disease_Leaf.png",
+          "thumb": "sample_image/Leaf/Apple_Disease_Leaf.png"
+        },
+        {
+          "file": "Apple_Leaf.png",
+          "thumb": "sample_image/Leaf/Apple_Leaf.png"
+        },
+        {
+          "file": "Tomato_Disease_Leaf.png",
+          "thumb": "sample_image/Leaf/Tomato_Disease_Leaf.png"
+        },
+        {
+          "file": "Tomato_Leaf.png",
+          "thumb": "sample_image/Leaf/Tomato_Leaf.png"
+        }
+      ]
+    },
     {
       "folder": "Traffic_Signal",
       "files": [
