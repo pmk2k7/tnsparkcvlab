@@ -3225,7 +3225,7 @@ export class Runner {
 
     if (spotFindBlocks.length && stage.hasImage && stage.frame) {
       const now = performance.now();
-      if (now - this.lastSpotAt >= 400) {
+      if (now - this.lastSpotAt >= 250) {
         this.lastSpotAt = now;
         spotState.setDrawBoxes(String(spotFindBlocks[0].getFieldValue('STATE') ?? 'on') === 'on');
         spotState.find(
@@ -3233,6 +3233,7 @@ export class Runner {
           this.numberField(spotFindBlocks[0], 'MIN', 0.3),
           String(spotFindBlocks[0].getFieldValue('MODE') ?? 'spots') as RegionMode,
         );
+        if (counterState.getZone()) counterState.update(spotState.getSpots());
       }
     }
 
@@ -3243,13 +3244,14 @@ export class Runner {
         String(objectDetectBlocks[0].getFieldValue('STATE') ?? 'on') === 'on',
       );
       const now = performance.now();
-      if (now - this.lastObjectAt >= 400) {
+      if (now - this.lastObjectAt >= 250) {
         this.lastObjectAt = now;
         detectorState.clearCrop();
         const base = stage.frame;
         if (!base) return;
         try {
           await detectorState.detect(stage.frameCanvas);
+          if (counterState.getZone()) counterState.update(detectorState.getResults());
           for (const block of objectCropBlocks) {
             const label = String(block.getFieldValue('LABEL') ?? 'any');
             detectorState.setCrop(detectorState.crop(base, label));
@@ -3273,6 +3275,9 @@ export class Runner {
       // Redraw the cached boxes every frame so they do not flash between detections.
       if (detectorState.shouldDrawBoxes) {
         drawDetections(stage.frameCanvas, detectorState.getResults());
+      }
+      if (counterState.getZone()) { this.drawCountZone(); }
+      if (detectorState.shouldDrawBoxes || counterState.getZone()) {
         stage.refresh();
       }
     } else if (objectClassifyBlocks.length && modelState.isLoaded && stage.hasImage && stage.frame) {
@@ -3304,6 +3309,10 @@ export class Runner {
       const raw = mode === 'spots' && modelState.isLoaded ? modelState.getLabel() : '';
       const caption = raw && raw !== '—' ? raw : mode === 'spots' ? 'spot' : 'region';
       drawSpots(stage.frameCanvas, spotState.getSpots(), caption);
+      stage.refresh();
+    }
+    if (counterState.getZone() && stage.hasImage && !(spotFindBlocks.length || spotDrawBlocks.length) && !(objectDetectBlocks.length && detectorState.isLoaded)) {
+      this.drawCountZone();
       stage.refresh();
     }
 
