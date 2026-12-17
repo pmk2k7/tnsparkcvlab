@@ -2436,7 +2436,8 @@ export class Runner {
       // Apply image processing + human-body/display blocks
       this.applyProcessingBlocks(processBlocks);
       await this.applyLiveVisionBlocks(processBlocks);
-      if (processBlocks.length > 0) {
+      if (counterState.getZone()) { this.drawCountZone(); stage.refresh(); }
+      if (processBlocks.length > 0 || counterState.getZone()) {
         this.cameraLastPushed = stage.frame;
       }
     }, interval);
@@ -2470,7 +2471,8 @@ export class Runner {
         // Apply image processing + human-body/display blocks
         this.applyProcessingBlocks(processBlocks);
         await this.applyLiveVisionBlocks(processBlocks);
-        if (processBlocks.length > 0) {
+        if (counterState.getZone()) { this.drawCountZone(); stage.refresh(); }
+        if (processBlocks.length > 0 || counterState.getZone()) {
           this.cameraLastPushed = stage.frame;
         }
       } catch {
@@ -3490,9 +3492,11 @@ export class Runner {
       if (now - last >= interval) {
         last = now;
         stage.pushSourceFrame(video, name);
+        if (counterState.getZone()) { this.drawCountZone(); stage.refresh(); }
         // Apply image processing + human-body/display blocks
         this.applyProcessingBlocks(processBlocks);
         await this.applyLiveVisionBlocks(processBlocks);
+        if (counterState.getZone()) { this.drawCountZone(); stage.refresh(); }
       }
     }
     // Push one final frame and apply processing
@@ -3500,6 +3504,7 @@ export class Runner {
       stage.pushSourceFrame(video, name);
       this.applyProcessingBlocks(processBlocks);
       await this.applyLiveVisionBlocks(processBlocks);
+      if (counterState.getZone()) { this.drawCountZone(); stage.refresh(); }
     } catch {
       /* ignore if video is no longer drawable */
     }
@@ -3534,9 +3539,11 @@ export class Runner {
       if (now - last >= interval) {
         last = now;
         stage.pushSourceFrame(video, 'Live camera');
+        if (counterState.getZone()) { this.drawCountZone(); stage.refresh(); }
         // Apply image processing + human-body/display blocks
         this.applyProcessingBlocks(processBlocks);
         await this.applyLiveVisionBlocks(processBlocks);
+        if (counterState.getZone()) { this.drawCountZone(); stage.refresh(); }
       }
     }
     throw new StopSignal();
