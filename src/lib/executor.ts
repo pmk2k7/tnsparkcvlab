@@ -28,6 +28,7 @@ import {
   overlapReport,
   type PixelBox,
 } from './boxes';
+import { counterState } from './counter';
 import {
   applyChannelGain,
   adjustBrightnessContrast,
@@ -592,6 +593,7 @@ export class Runner {
     spotState.resetRun();
     manualBoxState.resetRun();
     roiState.resetForRun();
+    counterState.reset();
     this.hooks.setRunning(true);
     this.hooks.log('Run started', 'info');
 
@@ -1034,6 +1036,8 @@ export class Runner {
         );
       case 'spots_count':
         return spotState.count();
+      case 'counter_count':
+        return counterState.getCount();
       case 'spots_area':
         return spotState.area();
       case 'sat_weather_value':
@@ -2186,22 +2190,42 @@ export class Runner {
         detectorState.clearCrop();
         try {
           const results = await detectorState.detect(stage.frameCanvas);
+          if (counterState.getZone()) counterState.update(results);
           stage.redraw();
           if (detectorState.shouldDrawBoxes) {
             drawDetections(stage.frameCanvas, results);
-            stage.refresh();
           }
+          this.drawCountZone();
+          stage.refresh();
           const labelNote = onlyLabel && onlyLabel !== 'any' ? ` (${onlyLabel} only)` : '';
+          const countNote = counterState.getZone() ? `, total crossed: ${counterState.getCount()}` : '';
           this.hooks.log(
             results.length
-              ? `Detected ${results.length} object${results.length === 1 ? '' : 's'}${labelNote}`
-              : `No objects detected${labelNote}`,
+              ? `Detected ${results.length} object${results.length === 1 ? '' : 's'}${labelNote}${countNote}`
+              : `No objects detected${labelNote}${countNote}`,
             results.length ? 'ok' : 'warn',
           );
         } catch (error) {
           const reason = error instanceof Error ? error.message : String(error);
           this.hooks.log(`Detection failed: ${reason}`, 'error');
         }
+        break;
+      }
+      case 'counter_zone': {
+        const x1 = this.numberField(block, 'X1', 0);
+        const y1 = this.numberField(block, 'Y1', 0);
+        const x2 = this.numberField(block, 'X2', 0);
+        const y2 = this.numberField(block, 'Y2', 0);
+        const zone = { x1: Math.min(x1, x2), y1: Math.min(y1, y2), x2: Math.max(x1, x2), y2: Math.max(y1, y2) };
+        counterState.setZone(zone);
+        this.drawCountZone();
+        stage.refresh();
+        this.hooks.log(`Count zone set (${zone.x1},${zone.y1})-(${zone.x2},${zone.y2})`, 'info');
+        break;
+      }
+      case 'counter_reset': {
+        counterState.reset();
+        this.hooks.log('Object crossing count reset to 0', 'info');
         break;
       }
       case 'object_draw': {
@@ -2211,8 +2235,9 @@ export class Runner {
           stage.redraw();
           if (on) {
             drawDetections(stage.frameCanvas, detectorState.getResults());
-            stage.refresh();
           }
+          this.drawCountZone();
+          stage.refresh();
         }
         this.hooks.log(`Box overlay ${on ? 'on' : 'off'}`, 'info');
         break;
@@ -2307,6 +2332,7 @@ export class Runner {
           }
         }
         const found = spotState.find(stage.frame, minArea, mode);
+        if (counterState.getZone()) counterState.update(spotState.getSpots());
         const label = mode === 'spots' && modelState.isLoaded ? modelState.getLabel() : '';
         // The finder decides where the boxes go. The classifier is only used
         // for the caption, so boxes still appear when the model says
@@ -2314,14 +2340,15 @@ export class Runner {
         stage.redraw();
         if (spotState.shouldDrawBoxes) {
           const caption =
-            label && label !== '—' && label !== 'Unknown'
+            label && label !== '?' && label !== 'Unknown'
               ? label
               : mode === 'spots'
                 ? 'spot'
                 : 'region';
           drawSpots(stage.frameCanvas, spotState.getSpots(), caption);
-          stage.refresh();
         }
+        this.drawCountZone();
+        stage.refresh();
         const count = spotState.count();
         const unit = mode === 'spots' ? 'leaf' : 'picture';
         const suggestion =
@@ -2564,6 +2591,31 @@ export class Runner {
 
     ctx.restore();
     if (refresh) stage.refresh();
+  }
+
+  private drawCountZone() {
+    const zone = counterState.getZone();
+    if (!zone) return;
+    const ctx = stage.frameCanvas.getContext('2d');
+    if (!ctx) return;
+    ctx.save();
+    ctx.strokeStyle = '#22C55E';
+    ctx.lineWidth = 2;
+    ctx.setLineDash([6, 4]);
+    ctx.strokeRect(zone.x1, zone.y1, zone.x2 - zone.x1, zone.y2 - zone.y1);
+    ctx.setLineDash([]);
+    ctx.fillStyle = 'rgba(34,197,94,0.08)';
+    ctx.fillRect(zone.x1, zone.y1, zone.x2 - zone.x1, zone.y2 - zone.y1);
+    ctx.font = 'bold 12px sans-serif';
+    const label = `count zone  total: ${counterState.getCount()}`;
+    const m = ctx.measureText(label);
+    const tx = zone.x1;
+    const ty = Math.max(14, zone.y1 - 4);
+    ctx.fillStyle = '#22C55E';
+    ctx.fillRect(tx, ty - 12, m.width + 8, 16);
+    ctx.fillStyle = '#052e16';
+    ctx.fillText(label, tx + 4, ty);
+    ctx.restore();
   }
 
   /** Small caption above a box, matching the style used by drawSpots. */

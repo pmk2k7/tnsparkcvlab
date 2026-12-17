@@ -160,6 +160,11 @@ export const toolbox: Blockly.utils.toolbox.ToolboxDefinition = {
         { kind: 'block', type: 'box_overlap_show' },
         { kind: 'block', type: 'box_overlap_value' },
         { kind: 'sep' },
+        { kind: 'label', text: 'Count' },
+        { kind: 'block', type: 'counter_zone' },
+        { kind: 'block', type: 'counter_reset' },
+        { kind: 'block', type: 'counter_count' },
+        { kind: 'sep' },
         // Deep-learning detectors come after the classic tools.
         { kind: 'label', text: 'Train' },
         { kind: 'button', text: 'Train YOLO', callbackkey: 'CVLAB_TRAIN_YOLO' },

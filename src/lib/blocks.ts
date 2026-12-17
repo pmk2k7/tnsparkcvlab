@@ -3125,6 +3125,43 @@ Blockly.common.defineBlocks({
       );
     },
   },
+  counter_zone: {
+    init(this: Blockly.Block) {
+      this.appendDummyInput()
+        .appendField('count zone')
+        .appendField('x1')
+        .appendField(new Blockly.FieldNumber(100, 0, 9999, 1), 'X1')
+        .appendField('y1')
+        .appendField(new Blockly.FieldNumber(100, 0, 9999, 1), 'Y1')
+        .appendField('x2')
+        .appendField(new Blockly.FieldNumber(500, 0, 9999, 1), 'X2')
+        .appendField('y2')
+        .appendField(new Blockly.FieldNumber(400, 0, 9999, 1), 'Y2');
+      addColourAndThickness(this);
+      this.getField('COLOUR')?.setValue('#22C55E');
+      this.setPreviousStatement(true, null);
+      this.setNextStatement(true, null);
+      this.setStyle('object_style');
+      this.setTooltip('Set a counting zone. Objects entering this zone are counted once (use with detect objects / find regions).');
+    },
+  },
+  counter_reset: {
+    init(this: Blockly.Block) {
+      this.appendDummyInput().appendField('reset object count');
+      this.setPreviousStatement(true, null);
+      this.setNextStatement(true, null);
+      this.setStyle('object_style');
+      this.setTooltip('Reset the crossing/object entry count to 0.');
+    },
+  },
+  counter_count: {
+    init(this: Blockly.Block) {
+      this.appendDummyInput().appendField('crossing count');
+      this.setOutput(true, 'Number');
+      this.setStyle('object_style');
+      this.setTooltip('Total number of objects that entered the count zone (counted once per entry).');
+    },
+  },
   box_overlap_value: {
     init(this: Blockly.Block) {
       this.appendDummyInput()
