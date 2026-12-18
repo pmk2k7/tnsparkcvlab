@@ -12,6 +12,7 @@ import { PairDialog } from './PairDialog';
 import { trackerState } from '../lib/tracker';
 import { detectorState } from '../lib/detector';
 import { roiState, drawRoiOverlay } from '../lib/roiTracker';
+import { videoControl } from '../lib/videoControl';
 
 const UI_FONT = '"Segoe UI", Inter, system-ui, sans-serif';
 
@@ -221,6 +222,7 @@ export function PreviewPane() {
   const version = useSyncExternalStore(stage.subscribe, stage.getVersion);
   useSyncExternalStore(mapState.subscribe, mapState.getVersion);
   const roiVersion = useSyncExternalStore(roiState.subscribe, roiState.getVersion);
+  useSyncExternalStore(videoControl.subscribe, () => (videoControl.hasVideo ? 1 : 0) + (videoControl.paused ? 2 : 0) + (videoControl.stopRequested ? 4 : 0));
   const wrapRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const fitRef = useRef<{ dx: number; dy: number; dw: number; dh: number }>({
@@ -953,7 +955,14 @@ export function PreviewPane() {
               </button>
             </div>
           )}
-          <div style={{ position: 'fixed', top: 14, right: 18, zIndex: 10001, display: 'flex', gap: 8 }}>
+          <div style={{ position: 'fixed', top: 14, right: 18, zIndex: 10001, display: 'flex', gap: 8, flexWrap: 'wrap', justifyContent: 'flex-end' }}>
+            {!mapActive && stage.sourceKind === 'video' && (
+              <>
+                <button type="button" className="fullscreen-close" style={{ position: 'static' }} onClick={() => videoControl.play()}>Start</button>
+                <button type="button" className="fullscreen-close" style={{ position: 'static' }} onClick={() => videoControl.pause()}>Pause</button>
+                <button type="button" className="fullscreen-close" style={{ position: 'static' }} onClick={() => videoControl.requestStop()}>Stop</button>
+              </>
+            )}
             {!mapActive && (
               <button
                 type="button"

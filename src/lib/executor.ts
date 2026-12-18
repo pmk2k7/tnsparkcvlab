@@ -29,6 +29,7 @@ import {
   type PixelBox,
 } from './boxes';
 import { counterState } from './counter';
+import { videoControl } from './videoControl';
 import {
   applyChannelGain,
   adjustBrightnessContrast,
@@ -3488,36 +3489,48 @@ export class Runner {
       video.load();
     });
 
+    videoControl.begin();
     await video.play();
-    this.hooks.log(`Playing “${name}” at ${fps} fps`, 'info');
+    this.hooks.log(`Playing "${name}" at ${fps} fps`, 'info');
 
     const interval = 1000 / Math.max(1, Math.min(60, fps));
     let last = 0;
 
-    while (!video.ended) {
-      this.checkAborted();
-      await this.nextFrame();
-      const now = performance.now();
-      if (now - last >= interval) {
-        last = now;
+    try {
+      while (!video.ended) {
+        this.checkAborted();
+        if (videoControl.stopRequested) break;
+        if (videoControl.paused) {
+          video.pause();
+          await this.nextFrame();
+          continue;
+        }
+        if (video.paused) await video.play().catch(() => undefined);
+        await this.nextFrame();
+        const now = performance.now();
+        if (now - last >= interval) {
+          last = now;
+          stage.pushSourceFrame(video, name);
+          if (counterState.getZone()) { this.drawCountZone(); stage.refresh(); }
+          // Apply image processing + human-body/display blocks
+          this.applyProcessingBlocks(processBlocks);
+          await this.applyLiveVisionBlocks(processBlocks);
+          if (counterState.getZone()) { this.drawCountZone(); stage.refresh(); }
+        }
+      }
+      // Push one final frame and apply processing
+      try {
         stage.pushSourceFrame(video, name);
-        if (counterState.getZone()) { this.drawCountZone(); stage.refresh(); }
-        // Apply image processing + human-body/display blocks
         this.applyProcessingBlocks(processBlocks);
         await this.applyLiveVisionBlocks(processBlocks);
         if (counterState.getZone()) { this.drawCountZone(); stage.refresh(); }
+      } catch {
+        /* ignore if video is no longer drawable */
       }
+      this.hooks.log(videoControl.stopRequested ? 'Video stopped' : 'Video finished', 'ok');
+    } finally {
+      videoControl.end();
     }
-    // Push one final frame and apply processing
-    try {
-      stage.pushSourceFrame(video, name);
-      this.applyProcessingBlocks(processBlocks);
-      await this.applyLiveVisionBlocks(processBlocks);
-      if (counterState.getZone()) { this.drawCountZone(); stage.refresh(); }
-    } catch {
-      /* ignore if video is no longer drawable */
-    }
-    this.hooks.log('Video finished', 'ok');
   }
 
   private async streamCamera(fps: number, processBlocks: Blockly.Block[] = []) {
