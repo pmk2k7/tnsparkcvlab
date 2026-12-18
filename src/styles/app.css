@@ -1364,6 +1364,12 @@ input {
 }
 
 @media (max-width: 600px) {
+  .help-dialog, .pair-dialog, .trainer-dialog, .modal-card { width: 96vw !important; max-width: 96vw !important; max-height: 92dvh; overflow: auto; }
+  .help-top, .help-body { padding-left: 12px; padding-right: 12px; }
+  .help-shot { max-width: 100%; height: auto; }
+  .fs-param { grid-template-columns: 1fr; }
+  .fs-val { text-align: left; }
+
   .header {
     padding: 8px 10px;
     gap: 8px;
