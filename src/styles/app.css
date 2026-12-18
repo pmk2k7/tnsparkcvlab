@@ -485,6 +485,7 @@ input {
   overflow: hidden;
 }
 
+.stage-canvas, .fullscreen-canvas, .stage-box canvas { max-width: 100%; }
 .stage-canvas {
   position: absolute;
   inset: 0;
@@ -1187,6 +1188,8 @@ input {
   text-align: right;
 }
 /* ---------------------------- responsive -------------------------- */
+.main, .workspace-pane, .preview-pane, .preview-pane-shell, .workspace-area { min-width: 0; max-width: 100%; }
+
 
 @media (max-width: 1120px) {
   .main {
@@ -1199,6 +1202,7 @@ input {
 .preview-pane-shell { display: contents; }
 
 @media (max-width: 900px) {
+  html, body, #root { width: 100%; max-width: 100%; overflow-x: hidden; }
   body {
     overflow: auto;
   }
@@ -1245,14 +1249,20 @@ input {
   .main .preview-pane-shell.mobile-active {
     display: block;
     min-height: calc(100dvh - 140px);
+    width: 100%;
+    min-width: 0;
   }
   .preview-pane-shell.mobile-active { display: block; }
   .preview-pane-shell.mobile-active .preview-pane {
     min-height: calc(100dvh - 140px);
     border-top: none;
+    width: 100%;
+    min-width: 0;
   }
   .workspace-pane.mobile-active {
     min-height: calc(100dvh - 140px);
+    width: 100%;
+    min-width: 0;
   }
 
   /* Bottom-sheet style toolbox on mobile */
@@ -1262,7 +1272,8 @@ input {
     top: auto !important;
     bottom: 8px !important;
     width: auto !important;
-    height: 110px !important;
+    max-width: calc(100vw - 16px) !important;
+    height: 96px !important;
     border-radius: 14px;
     border: 1px solid #d6d3d1;
     box-shadow: 0 8px 24px rgba(0,0,0,0.12);
@@ -1280,7 +1291,7 @@ input {
     min-width: 72px;
   }
   .workspace-pane .blocklyFlyout {
-    transform: translateY(-8px);
+    max-width: calc(100vw - 16px) !important;
   }
   .workspace-pane .blocklyMainBackground {
     /* leave room for bottom sheet */
@@ -1288,6 +1299,18 @@ input {
   .workspace-pane.mobile-active .blocklySvg {
     padding-bottom: 130px;
   }
+  .workspace-pane.mobile-active .workspace-area {
+    min-height: calc(100dvh - 210px);
+  }
+  .preview-pane-shell.mobile-active .preview-pane {
+    overflow-x: hidden;
+  }
+  .run-inline-select select { max-width: 100%; }
+  .ghost-btn, .pill-btn, .run-btn { max-width: 100%; }
+  .pick-row span, .roi-panel span { max-width: 100%; }
+  .pick-row select { max-width: 100%; }
+  .param-grid { grid-template-columns: 1fr !important; }
+  .pick-help { width: 100%; }
 
   .header {
     height: auto;
@@ -1313,14 +1336,23 @@ input {
   }
 
   .header-actions {
-    margin-left: auto;
+    margin-left: 0;
+    width: 100%;
     flex-wrap: wrap;
-    justify-content: flex-end;
+    justify-content: flex-start;
   }
 
   .stage-wrap {
-    min-height: 260px;
+    min-height: min(56vw, 320px);
+    max-height: 52dvh;
   }
+  .stage-box { padding: 10px; }
+  .stage-topbar { flex-wrap: wrap; }
+  .stage-topbar .stage-pill { margin-left: 0 !important; }
+  .pick-row { margin: 8px 12px 0 !important; padding: 8px 10px !important; }
+  .roi-panel { margin: 8px 12px 0 !important; padding: 8px 10px !important; }
+  .log-area { max-height: 180px; overflow: auto; }
+  .fullscreen-canvas-wrap-video { width: 100% !important; max-width: 100% !important; }
 
   .map-canvas {
     height: 260px;
@@ -1336,6 +1368,23 @@ input {
     padding: 8px 10px;
     gap: 8px;
   }
+
+  .brand-title { font-size: 16px; }
+  .header-actions { width: 100%; justify-content: flex-start; overflow-x: auto; flex-wrap: nowrap; padding-bottom: 2px; }
+  .header-actions .ghost-btn { flex: 0 0 auto; padding: 7px 10px; font-size: 12px; }
+  .workspace-head { padding: 10px 12px; align-items: flex-start; flex-direction: column; }
+  .workspace-actions { width: 100%; overflow-x: auto; flex-wrap: nowrap; padding-bottom: 2px; }
+  .workspace-actions .pill-btn { flex: 0 0 auto; }
+  .workspace-hint { display: none !important; }
+  .preview-head { padding: 10px 12px; align-items: flex-start; flex-direction: column; }
+  .preview-head > div { width: 100%; }
+  .preview-head .ghost-btn { align-self: flex-start; }
+  .stage-shell { padding: 10px 12px; }
+  .run-bar { flex-wrap: wrap; }
+  .run-btn { flex: 1 1 auto; justify-content: center; }
+  .fullscreen-overlay { padding: 10px; }
+  .fullscreen-body { gap: 10px; }
+  .fullscreen-side { width: 100%; max-height: 40vh; }
 
   .brand-mark {
     width: 30px;

@@ -42,6 +42,7 @@ export default function App() {
           className={`workspace-pane ${play ? 'play-hidden' : ''} ${mobileTab === 'blocks' ? 'mobile-active' : 'mobile-inactive'}`}
           aria-label="Blocks workspace"
           aria-hidden={play}
+          style={!play && mobileTab !== 'blocks' ? { display: 'none' } : undefined}
         >
           <ErrorBoundary area="Blocks workspace">
             <WorkspacePane />
@@ -51,7 +52,10 @@ export default function App() {
           )}
         </section>
         <ErrorBoundary area="Preview">
-          <div className={`preview-pane-shell ${mobileTab === 'preview' ? 'mobile-active' : 'mobile-inactive'}`}>
+          <div
+            className={`preview-pane-shell ${mobileTab === 'preview' ? 'mobile-active' : 'mobile-inactive'}`}
+            style={mobileTab !== 'preview' && !play ? { display: 'none' } : undefined}
+          >
             <PreviewPane />
           </div>
         </ErrorBoundary>
