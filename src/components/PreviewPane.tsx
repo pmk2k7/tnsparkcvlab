@@ -948,7 +948,7 @@ export function PreviewPane() {
           >
             ✕ Close
           </button>
-          <div className={`fullscreen-body ${mapActive ? 'map-mode' : ''}`}>
+          <div className={`fullscreen-body ${mapActive ? 'map-mode' : ''} ${!mapActive && stage.sourceKind === 'video' ? 'video-only' : ''}`}>
             {mapActive ? (
               <>
                 <div className="fullscreen-map-wrap">
@@ -980,6 +980,17 @@ export function PreviewPane() {
                   <MapPane fullscreen className="fullscreen-map" />
                 </div>
               </>
+            ) : stage.sourceKind === 'video' ? (
+              <div className="fullscreen-canvas-wrap fullscreen-canvas-wrap-video">
+                <canvas
+                  className="fullscreen-canvas"
+                  onContextMenu={(event) => {
+                    event.preventDefault();
+                    setContextMenu({ x: event.clientX, y: event.clientY });
+                  }}
+                  ref={(c) => drawFullscreen(c, stage.frameCanvas, true)}
+                />
+              </div>
             ) : (
               <>
                 <div className="fullscreen-canvas-wrap">

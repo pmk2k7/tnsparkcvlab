@@ -14,6 +14,7 @@ class Stage {
   frame: ImageData | null = null;
   label = '';
   version = 0;
+  sourceKind: 'image' | 'video' | 'camera' | '' = '';
 
   /** Text drawn on the preview by a `show` block. */
   displayText: string | null = null;
@@ -69,6 +70,8 @@ class Stage {
   /** Replace the source image. Resets both the "before" and "after" buffers. */
   setImage(src: CanvasImageSource & { width?: number; height?: number }, label: string) {
     const { w, h } = this.sizeFor(src);
+    const isVideo = typeof HTMLVideoElement !== 'undefined' && src instanceof HTMLVideoElement;
+    this.sourceKind = isVideo ? (label.toLowerCase().includes('camera') ? 'camera' : 'video') : 'image';
     this.sourceCanvas.width = w;
     this.sourceCanvas.height = h;
     this.frameCanvas.width = w;
@@ -91,6 +94,8 @@ class Stage {
       this.setImage(src, label);
       return;
     }
+    const isVideo = typeof HTMLVideoElement !== 'undefined' && src instanceof HTMLVideoElement;
+    if (isVideo) this.sourceKind = label.toLowerCase().includes('camera') ? 'camera' : 'video';
     const w = this.width;
     const h = this.height;
     this.frameCtx.clearRect(0, 0, w, h);
