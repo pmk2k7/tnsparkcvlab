@@ -307,6 +307,18 @@ export function PreviewPane() {
         dh,
         roiState.showLabels,
       );
+      if (dragRect) {
+        const rx = Math.min(dragRect.x0, dragRect.x1);
+        const ry = Math.min(dragRect.y0, dragRect.y1);
+        const rw = Math.abs(dragRect.x1 - dragRect.x0);
+        const rh = Math.abs(dragRect.y1 - dragRect.y0);
+        ctx.save();
+        ctx.strokeStyle = '#22D3EE';
+        ctx.lineWidth = 2;
+        ctx.setLineDash([6, 4]);
+        ctx.strokeRect(rx, ry, rw, rh);
+        ctx.restore();
+      }
     }
     if (withText && stage.displayText) {
       drawDisplayText(ctx, stage.displayText, dx, dy, dw, dh, stage.displaySize);
@@ -495,6 +507,13 @@ export function PreviewPane() {
     roiDragStart.current = point;
     setDragRect({ x0: point.x, y0: point.y, x1: point.x, y1: point.y });
     event.currentTarget.setPointerCapture(event.pointerId);
+  };
+
+  const handleRoiPointerMove = (event: React.PointerEvent<HTMLCanvasElement>) => {
+    if (!roiDragStart.current) return;
+    const point = canvasPoint(event);
+    if (!point) return;
+    setDragRect((prev) => prev ? { ...prev, x1: point.x, y1: point.y } : prev);
   };
 
   const handleRoiPointerUp = (event: React.PointerEvent<HTMLCanvasElement>) => {
@@ -1023,6 +1042,7 @@ export function PreviewPane() {
                     setContextMenu({ x: event.clientX, y: event.clientY });
                   }}
                   onPointerDown={handleRoiPointerDown}
+                  onPointerMove={handleRoiPointerMove}
                   onPointerUp={handleRoiPointerUp}
                   onPointerLeave={() => { roiDragStart.current = null; setDragRect(null); }}
                   style={{ cursor: roiDrawMode ? 'crosshair' : 'default', touchAction: 'none' }}
