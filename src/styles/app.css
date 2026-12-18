@@ -1197,9 +1197,12 @@ input {
   }
 }
 
-/* Mobile-only tabs / collapse panels (desktop unaffected) */
-.mobile-tabs { display: none; }
+/* Desktop/web layout on all devices (including phones). */
+.mobile-tabs { display: none !important; }
 .preview-pane-shell { display: contents; }
+html, body, #root { min-width: 1366px; }
+body { overflow: auto; }
+.app { min-width: 1366px; }
 
 @media (max-width: 900px) {
   html, body, #root { width: 100%; max-width: 100%; overflow-x: hidden; }
