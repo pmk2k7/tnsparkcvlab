@@ -235,6 +235,7 @@ export function PreviewPane() {
   const [pairOpen, setPairOpen] = useState(false);
   const [contextMenu, setContextMenu] = useState<{ x: number; y: number } | null>(null);
   const menuRef = useRef<HTMLDivElement>(null);
+  const fsDrawRef = useRef<{ dx: number; dy: number; dw: number; dh: number } | null>(null);
   const [params, setParams] = useState<Param[]>([]);
   const [pickTarget, setPickTarget] = useState<string>('none');
   const [roiDrawMode, setRoiDrawMode] = useState(false);
@@ -292,6 +293,7 @@ export function PreviewPane() {
     ctx.imageSmoothingQuality = 'high';
     ctx.drawImage(source, dx, dy, dw, dh);
     if (withText) {
+      fsDrawRef.current = { dx, dy, dw, dh };
       drawRoiOverlay(
         ctx,
         roiState.getRois(),
@@ -470,11 +472,21 @@ export function PreviewPane() {
     });
   };
 
+  const fitForCanvas = (canvas: HTMLCanvasElement) => {
+    const rect = canvas.getBoundingClientRect();
+    const cw = rect.width;
+    const ch = rect.height;
+    const scale = Math.min(cw / Math.max(1, stage.width), ch / Math.max(1, stage.height));
+    const dw = stage.width * scale;
+    const dh = stage.height * scale;
+    return { dx: (cw - dw) / 2, dy: (ch - dh) / 2, dw, dh };
+  };
+
   const handleRoiPointerDown = (event: React.PointerEvent<HTMLCanvasElement>) => {
     if (!roiDrawMode || !stage.hasImage) return;
     const point = canvasPoint(event);
     if (!point) return;
-    const { dx, dy, dw, dh } = fitRef.current;
+    const { dx, dy, dw, dh } = fitForCanvas(event.currentTarget);
     if (dw <= 0 || dh <= 0) return;
     if (point.x < dx || point.x > dx + dw || point.y < dy || point.y > dy + dh) return;
     event.preventDefault();
@@ -484,35 +496,35 @@ export function PreviewPane() {
   };
 
   const handleRoiPointerUp = (event: React.PointerEvent<HTMLCanvasElement>) => {
-    const start = roiDragStart.current;
-    if (!start) return;
+    const startPt = roiDragStart.current;
+    if (!startPt) return;
     roiDragStart.current = null;
-    const end = canvasPoint(event) ?? start;
+    const endPt = canvasPoint(event) ?? startPt;
     setDragRect(null);
     if (!stage.hasImage) return;
-    const { dx, dy, dw, dh } = fitRef.current;
+    const { dx, dy, dw, dh } = fitForCanvas(event.currentTarget);
     if (dw <= 0 || dh <= 0) return;
     const toStageX = (value: number) =>
       Math.max(0, Math.min(stage.width, ((value - dx) / dw) * stage.width));
     const toStageY = (value: number) =>
       Math.max(0, Math.min(stage.height, ((value - dy) / dh) * stage.height));
-    const sx0 = toStageX(Math.min(start.x, end.x));
-    const sx1 = toStageX(Math.max(start.x, end.x));
-    const sy0 = toStageY(Math.min(start.y, end.y));
-    const sy1 = toStageY(Math.max(start.y, end.y));
+    const sx0 = toStageX(Math.min(startPt.x, endPt.x));
+    const sx1 = toStageX(Math.max(startPt.x, endPt.x));
+    const sy0 = toStageY(Math.min(startPt.y, endPt.y));
+    const sy1 = toStageY(Math.max(startPt.y, endPt.y));
     const width = sx1 - sx0;
     const height = sy1 - sy0;
     if (width < 8 || height < 8) {
       useLab
         .getState()
-        .addLog('That box is too small — drag a bigger rectangle around the object.', 'warn');
+        .addLog('That box is too small - drag a bigger rectangle around the object.', 'warn');
       return;
     }
     const roi = roiState.add({ x: sx0, y: sy0, width, height }, stage.frame);
     useLab
       .getState()
       .addLog(
-        `Added drawn region “${roi.name}” #${roi.trackId} — drag again to add another, edit its name or colour below.`,
+        `Added drawn region "${roi.name}" #${roi.trackId} - drag again to add another, edit its name or colour below.`,
         'ok',
       );
   };
@@ -941,13 +953,26 @@ export function PreviewPane() {
               </button>
             </div>
           )}
-          <button
-            type="button"
-            className={`fullscreen-close ${mapActive ? 'map-active' : ''}`}
-            onClick={closeFullscreen}
-          >
-            ✕ Close
-          </button>
+          <div style={{ position: 'fixed', top: 14, right: 18, zIndex: 10001, display: 'flex', gap: 8 }}>
+            {!mapActive && (
+              <button
+                type="button"
+                className="fullscreen-close"
+                style={{ position: 'static' }}
+                onClick={() => setRoiDrawMode((v) => !v)}
+              >
+                {roiDrawMode ? 'Draw on image: ON' : 'Draw on image: OFF'}
+              </button>
+            )}
+            <button
+              type="button"
+              className={`fullscreen-close ${mapActive ? 'map-active' : ''}`}
+              style={{ position: 'static' }}
+              onClick={closeFullscreen}
+            >
+              Close
+            </button>
+          </div>
           <div className={`fullscreen-body ${mapActive ? 'map-mode' : ''} ${!mapActive && stage.sourceKind === 'video' ? 'video-only' : ''}`}>
             {mapActive ? (
               <>
@@ -988,6 +1013,10 @@ export function PreviewPane() {
                     event.preventDefault();
                     setContextMenu({ x: event.clientX, y: event.clientY });
                   }}
+                  onPointerDown={handleRoiPointerDown}
+                  onPointerUp={handleRoiPointerUp}
+                  onPointerLeave={() => { roiDragStart.current = null; setDragRect(null); }}
+                  style={{ cursor: roiDrawMode ? 'crosshair' : 'default', touchAction: 'none' }}
                   ref={(c) => drawFullscreen(c, stage.frameCanvas, true)}
                 />
               </div>
@@ -1028,6 +1057,10 @@ export function PreviewPane() {
                       event.preventDefault();
                       setContextMenu({ x: event.clientX, y: event.clientY });
                     }}
+                    onPointerDown={handleRoiPointerDown}
+                      onPointerUp={handleRoiPointerUp}
+                    onPointerLeave={() => { roiDragStart.current = null; setDragRect(null); }}
+                    style={{ cursor: roiDrawMode || pickTarget !== 'none' ? 'crosshair' : 'default', touchAction: 'none' }}
                     ref={(c) => drawFullscreen(c, stage.frameCanvas, true)}
                   />
                 </div>
