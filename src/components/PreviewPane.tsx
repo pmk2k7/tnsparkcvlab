@@ -431,8 +431,8 @@ export function PreviewPane() {
     }
   }, [version, size, roiVersion, dragRect]);
 
-  const canvasPoint = (event: { clientX: number; clientY: number }) => {
-    const canvas = canvasRef.current;
+  const canvasPoint = (event: { clientX: number; clientY: number; currentTarget?: EventTarget | null }) => {
+    const canvas = (event.currentTarget instanceof HTMLCanvasElement ? event.currentTarget : canvasRef.current);
     if (!canvas) return null;
     const rect = canvas.getBoundingClientRect();
     return { x: event.clientX - rect.left, y: event.clientY - rect.top };
