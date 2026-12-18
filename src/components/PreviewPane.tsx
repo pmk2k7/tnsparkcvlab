@@ -241,6 +241,8 @@ export function PreviewPane() {
   const [params, setParams] = useState<Param[]>([]);
   const [pickTarget, setPickTarget] = useState<string>('none');
   const [roiDrawMode, setRoiDrawMode] = useState(false);
+  const [roiNameInput, setRoiNameInput] = useState('');
+  const [roiColorInput, setRoiColorInput] = useState('');
   const [dragRect, setDragRect] = useState<{
     x0: number;
     y0: number;
@@ -542,12 +544,16 @@ export function PreviewPane() {
       return;
     }
     const roi = roiState.add({ x: sx0, y: sy0, width, height }, stage.frame);
+    if (roiNameInput.trim()) roiState.rename(roi.id, roiNameInput.trim());
+    if (roiColorInput) roiState.setColor(roi.id, roiColorInput);
+    const finalName = roiNameInput.trim() || roi.name;
     useLab
       .getState()
       .addLog(
-        `Added drawn region "${roi.name}" #${roi.trackId} - drag again to add another, edit its name or colour below.`,
+        `Added drawn region "${finalName}" #${roi.trackId} - drag again to add another, edit its name or colour below.`,
         'ok',
       );
+    setRoiNameInput('');
   };
 
   const handlePick = (event: React.MouseEvent<HTMLCanvasElement>) => {
@@ -974,7 +980,7 @@ export function PreviewPane() {
               </button>
             </div>
           )}
-          <div style={{ position: 'fixed', top: 14, right: 18, zIndex: 10001, display: 'flex', gap: 8, flexWrap: 'wrap', justifyContent: 'flex-end' }}>
+          <div style={{ position: 'fixed', top: 14, right: 18, zIndex: 10001, display: 'flex', gap: 8, flexWrap: 'wrap', justifyContent: 'flex-end', alignItems: 'center', maxWidth: 'calc(100vw - 36px)' }}>
             {!mapActive && stage.sourceKind === 'video' && (
               <>
                 <button type="button" className="fullscreen-close" style={{ position: 'static' }} onClick={() => videoControl.play()}>Start</button>
@@ -983,14 +989,38 @@ export function PreviewPane() {
               </>
             )}
             {!mapActive && (
-              <button
-                type="button"
-                className="fullscreen-close"
-                style={{ position: 'static' }}
-                onClick={() => setRoiDrawMode((v) => !v)}
-              >
-                {roiDrawMode ? 'Draw on image: ON' : 'Draw on image: OFF'}
-              </button>
+              <>
+                <input
+                  type="text"
+                  value={roiNameInput}
+                  onChange={(e) => setRoiNameInput(e.target.value)}
+                  placeholder="Box name (optional)"
+                  style={{ height: 34, borderRadius: 8, border: '1px solid #D8CEBB', padding: '0 10px', font: '600 12px sans-serif', background: '#FFFDF9', minWidth: 140 }}
+                />
+                <input
+                  type="color"
+                  value={roiColorInput || '#22D3EE'}
+                  onChange={(e) => setRoiColorInput(e.target.value)}
+                  title="Box color (optional)"
+                  style={{ width: 38, height: 34, borderRadius: 8, border: '1px solid #D8CEBB', background: '#FFFDF9', padding: 2, cursor: 'pointer' }}
+                />
+                <button
+                  type="button"
+                  className="fullscreen-close"
+                  style={{ position: 'static' }}
+                  onClick={() => { setRoiNameInput(''); setRoiColorInput(''); }}
+                >
+                  Auto
+                </button>
+                <button
+                  type="button"
+                  className="fullscreen-close"
+                  style={{ position: 'static' }}
+                  onClick={() => setRoiDrawMode((v) => !v)}
+                >
+                  {roiDrawMode ? 'Draw on image: ON' : 'Draw on image: OFF'}
+                </button>
+              </>
             )}
             <button
               type="button"
