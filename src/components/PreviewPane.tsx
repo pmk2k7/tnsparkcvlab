@@ -243,6 +243,7 @@ export function PreviewPane() {
   const [roiDrawMode, setRoiDrawMode] = useState(false);
   const [roiNameInput, setRoiNameInput] = useState('');
   const [roiColorInput, setRoiColorInput] = useState('');
+  const [showRoiDistance, setShowRoiDistance] = useState(false);
   const [dragRect, setDragRect] = useState<{
     x0: number;
     y0: number;
@@ -257,14 +258,19 @@ export function PreviewPane() {
   const debounceRef = useRef<number | null>(null);
 
   // Full-window layout: two equal canvases, leaving room for the live slider panel.
-  const fsSideW = params.length ? 320 : 0;
+  const videoOnlyFs = !mapState.active && stage.sourceKind === 'video';
+  const fsSideW = !videoOnlyFs && params.length ? 320 : 0;
   const fsBodyW = Math.max(360, Math.min(window.innerWidth - 60, window.innerWidth * 0.95));
-  const fsGapW = params.length ? 32 : 16;
-  const fsW = Math.max(180, Math.floor((fsBodyW - fsSideW - fsGapW - 48) / 2));
-  const fsH = Math.max(
-    180,
-    Math.floor(Math.min(window.innerHeight - 150, window.innerHeight * 0.9 - 48)),
-  );
+  const fsGapW = !videoOnlyFs && params.length ? 32 : 16;
+  const fsW = videoOnlyFs
+    ? Math.max(320, Math.floor(window.innerWidth - 24))
+    : Math.max(180, Math.floor((fsBodyW - fsSideW - fsGapW - 48) / 2));
+  const fsH = videoOnlyFs
+    ? Math.max(240, Math.floor(window.innerHeight - 110))
+    : Math.max(
+        180,
+        Math.floor(Math.min(window.innerHeight - 150, window.innerHeight * 0.9 - 48)),
+      );
 
   const drawFullscreen = (
     canvas: HTMLCanvasElement | null,
@@ -320,6 +326,37 @@ export function PreviewPane() {
         ctx.setLineDash([6, 4]);
         ctx.strokeRect(rx, ry, rw, rh);
         ctx.restore();
+      }
+      if (showRoiDistance) {
+        const rois = roiState.getRois();
+        if (rois.length >= 2) {
+          const a = rois[0].rect; const b = rois[1].rect;
+          const ax = a.x + a.width / 2, ay = a.y + a.height / 2;
+          const bx = b.x + b.width / 2, by = b.y + b.height / 2;
+          const sx1 = dx + (ax / stage.width) * dw;
+          const sy1 = dy + (ay / stage.height) * dh;
+          const sx2 = dx + (bx / stage.width) * dw;
+          const sy2 = dy + (by / stage.height) * dh;
+          const dist = Math.round(Math.hypot(ax - bx, ay - by));
+          ctx.save();
+          ctx.strokeStyle = '#FDE047';
+          ctx.lineWidth = 2;
+          ctx.setLineDash([6, 4]);
+          ctx.beginPath(); ctx.moveTo(sx1, sy1); ctx.lineTo(sx2, sy2); ctx.stroke();
+          ctx.setLineDash([]);
+          ctx.fillStyle = '#FDE047';
+          ctx.beginPath(); ctx.arc(sx1, sy1, 4, 0, Math.PI * 2); ctx.fill();
+          ctx.beginPath(); ctx.arc(sx2, sy2, 4, 0, Math.PI * 2); ctx.fill();
+          const mx = (sx1 + sx2) / 2, my = (sy1 + sy2) / 2;
+          const label = `${dist}px`;
+          ctx.font = '700 14px sans-serif';
+          const tw = ctx.measureText(label).width;
+          ctx.fillStyle = 'rgba(15,23,42,0.8)';
+          ctx.fillRect(mx - tw / 2 - 6, my - 20, tw + 12, 20);
+          ctx.fillStyle = '#FDE047';
+          ctx.fillText(label, mx - tw / 2, my - 5);
+          ctx.restore();
+        }
       }
     }
     if (withText && stage.displayText) {
@@ -428,10 +465,41 @@ export function PreviewPane() {
       ctx.strokeRect(rx, ry, rw, rh);
       ctx.restore();
     }
+    if (showRoiDistance) {
+      const rois = roiState.getRois();
+      if (rois.length >= 2) {
+        const a = rois[0].rect; const b = rois[1].rect;
+        const ax = a.x + a.width / 2, ay = a.y + a.height / 2;
+        const bx = b.x + b.width / 2, by = b.y + b.height / 2;
+        const sx1 = dx + (ax / stage.width) * dw;
+        const sy1 = dy + (ay / stage.height) * dh;
+        const sx2 = dx + (bx / stage.width) * dw;
+        const sy2 = dy + (by / stage.height) * dh;
+        const dist = Math.round(Math.hypot(ax - bx, ay - by));
+        ctx.save();
+        ctx.strokeStyle = '#FDE047';
+        ctx.lineWidth = 2;
+        ctx.setLineDash([6, 4]);
+        ctx.beginPath(); ctx.moveTo(sx1, sy1); ctx.lineTo(sx2, sy2); ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.fillStyle = '#FDE047';
+        ctx.beginPath(); ctx.arc(sx1, sy1, 4, 0, Math.PI * 2); ctx.fill();
+        ctx.beginPath(); ctx.arc(sx2, sy2, 4, 0, Math.PI * 2); ctx.fill();
+        const mx = (sx1 + sx2) / 2, my = (sy1 + sy2) / 2;
+        const label = `${dist}px`;
+        ctx.font = '700 14px sans-serif';
+        const tw = ctx.measureText(label).width;
+        ctx.fillStyle = 'rgba(15,23,42,0.8)';
+        ctx.fillRect(mx - tw / 2 - 6, my - 20, tw + 12, 20);
+        ctx.fillStyle = '#FDE047';
+        ctx.fillText(label, mx - tw / 2, my - 5);
+        ctx.restore();
+      }
+    }
     if (stage.displayText) {
       drawDisplayText(ctx, stage.displayText, dx, dy, dw, dh, stage.displaySize);
     }
-  }, [version, size, roiVersion, dragRect]);
+  }, [version, size, roiVersion, dragRect, showRoiDistance]);
 
   const canvasPoint = (event: { clientX: number; clientY: number; currentTarget?: EventTarget | null }) => {
     const canvas = (event.currentTarget instanceof HTMLCanvasElement ? event.currentTarget : canvasRef.current);
@@ -1019,6 +1087,14 @@ export function PreviewPane() {
                   onClick={() => setRoiDrawMode((v) => !v)}
                 >
                   {roiDrawMode ? 'Draw on image: ON' : 'Draw on image: OFF'}
+                </button>
+                <button
+                  type="button"
+                  className="fullscreen-close"
+                  style={{ position: 'static' }}
+                  onClick={() => setShowRoiDistance((v) => !v)}
+                >
+                  {showRoiDistance ? 'Distance: ON' : 'Distance: OFF'}
                 </button>
               </>
             )}
