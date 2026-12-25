@@ -4,7 +4,7 @@ A block-based computer vision lab for students. Snap blocks together, press **Ru
 watch a picture change — no webcam, no installs, no accounts. Everything runs in the browser.
 
 Built from the project blueprint in `computer_vision_lab (1).md`.
-/image.png
+<img src="/image.png"></img>
 
 ## Features
 
