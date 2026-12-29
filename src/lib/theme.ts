@@ -122,6 +122,6 @@ export const milkTheme = Blockly.Theme.defineTheme('milklab', {
   fontStyle: {
     family: '"Segoe UI", Inter, system-ui, -apple-system, sans-serif',
     weight: '600',
-    size: 12,
+    size: 11,
   },
 });

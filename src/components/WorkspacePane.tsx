@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import * as Blockly from 'blockly';
 import { milkTheme, categoryColour } from '../lib/theme';
 import { toolbox, DISPLAY_CATEGORY_CALLBACK, displayFlyoutItems } from '../lib/toolbox';
@@ -63,8 +63,22 @@ function clearRole(element: Element) {
   element.removeAttribute('aria-roledescription');
 }
 
+const DEFAULT_SCALE = 0.82;
+const FLYOUT_AUTOHIDE_KEY = 'cvlab.flyout.autohide';
+
+function readFlyoutAutoHide(): boolean {
+  try {
+    return window.localStorage.getItem(FLYOUT_AUTOHIDE_KEY) === '1';
+  } catch {
+    return false;
+  }
+}
+
 export function WorkspacePane() {
   const hostRef = useRef<HTMLDivElement>(null);
+  const wsRef = useRef<Blockly.WorkspaceSvg | null>(null);
+  const [scale, setScale] = useState(DEFAULT_SCALE);
+  const [autoHideFlyout, setAutoHideFlyout] = useState<boolean>(readFlyoutAutoHide);
 
   useEffect(() => {
     const host = hostRef.current;
@@ -77,8 +91,8 @@ export function WorkspacePane() {
       grid: { spacing: 26, length: 1, colour: '#DCD3C1', snap: true },
       zoom: {
         controls: false,
-        wheel: false,
-        startScale: 1,
+        wheel: true,
+        startScale: DEFAULT_SCALE,
         maxScale: 1.8,
         minScale: 0.4,
         scaleSpeed: 1.1,
@@ -89,6 +103,7 @@ export function WorkspacePane() {
       sounds: false,
       horizontalLayout: false,
     });
+    wsRef.current = workspace;
 
     // Blockly measures text on a canvas it appends to <body>, created lazily
     // on the first render pass. It carries no content, so mark it hidden for
@@ -118,9 +133,14 @@ export function WorkspacePane() {
     store.setWorkspace(workspace);
 
     const flyout = workspace.getFlyout();
-    if (flyout) flyout.autoClose = false;
+    const initialAutoHide = readFlyoutAutoHide();
+    if (flyout) flyout.autoClose = initialAutoHide;
 
-    workspace.getToolbox()?.selectItemByPosition(0);
+    if (initialAutoHide) {
+      flyout?.hide();
+    } else {
+      workspace.getToolbox()?.selectItemByPosition(0);
+    }
 
     const shared = readShareFromLocation();
     const project = shared ?? readLocal();
@@ -150,12 +170,20 @@ export function WorkspacePane() {
       saveLocal(project);
       queueProject(project);
     };
+    const syncScale = () => {
+      setScale(workspace.scale);
+    };
     const onChange = (event: Blockly.Events.Abstract) => {
+      if (event.type === Blockly.Events.VIEWPORT_CHANGE) {
+        syncScale();
+        return;
+      }
       if (event.isUiEvent) return;
       window.clearTimeout(saveTimer);
       saveTimer = window.setTimeout(save, 400);
     };
     workspace.addChangeListener(onChange);
+    syncScale();
 
     // Drawn regions are part of the project file too. Only structural changes
     // (add / remove / rename / recolour) save; per-frame tracking updates skip.
@@ -223,9 +251,110 @@ export function WorkspacePane() {
       unsubscribeRois();
       workspace.removeChangeListener(onChange);
       workspace.dispose();
+      wsRef.current = null;
       store.setWorkspace(null);
     };
   }, []);
 
-  return <div className="blockly-host" ref={hostRef} />;
+  const updateZoom = (delta: -1 | 1) => {
+    const ws = wsRef.current;
+    if (!ws) return;
+    ws.zoomCenter(delta);
+    setScale(ws.scale);
+  };
+
+  const resetZoom = () => {
+    const ws = wsRef.current;
+    if (!ws) return;
+    ws.setScale(DEFAULT_SCALE);
+    ws.scrollCenter();
+    revealWorkspace(ws);
+    setScale(ws.scale);
+  };
+
+  const fitBlocks = () => {
+    const ws = wsRef.current;
+    if (!ws) return;
+    if (ws.getTopBlocks(true).length === 0) {
+      resetZoom();
+      return;
+    }
+    ws.zoomToFit();
+    setScale(ws.scale);
+  };
+
+  const toggleFlyoutAutoHide = () => {
+    const next = !autoHideFlyout;
+    setAutoHideFlyout(next);
+    try {
+      window.localStorage.setItem(FLYOUT_AUTOHIDE_KEY, next ? '1' : '0');
+    } catch {
+      /* ignore storage errors */
+    }
+    const ws = wsRef.current;
+    const flyout = ws?.getFlyout();
+    if (!ws || !flyout) return;
+    flyout.autoClose = next;
+    if (next) {
+      flyout.hide();
+    } else {
+      ws.getToolbox()?.selectItemByPosition(0);
+    }
+    Blockly.svgResize(ws);
+  };
+
+  return (
+    <>
+      <div className="blockly-host" ref={hostRef} />
+      <div className="ws-controls" role="toolbar" aria-label="Workspace view controls">
+        <button
+          type="button"
+          className="ws-btn"
+          onClick={() => updateZoom(-1)}
+          title="Zoom out"
+          aria-label="Zoom out"
+        >
+          −
+        </button>
+        <button
+          type="button"
+          className="ws-btn ws-scale"
+          onClick={resetZoom}
+          title={`Reset zoom to ${Math.round(DEFAULT_SCALE * 100)}%`}
+          aria-label={`Reset zoom (${Math.round(scale * 100)}%)`}
+        >
+          {Math.round(scale * 100)}%
+        </button>
+        <button
+          type="button"
+          className="ws-btn"
+          onClick={() => updateZoom(1)}
+          title="Zoom in"
+          aria-label="Zoom in"
+        >
+          +
+        </button>
+        <span className="ws-sep" aria-hidden="true" />
+        <button
+          type="button"
+          className="ws-btn"
+          onClick={fitBlocks}
+          title="Fit all blocks in view"
+          aria-label="Fit blocks"
+        >
+          Fit
+        </button>
+        <span className="ws-sep" aria-hidden="true" />
+        <button
+          type="button"
+          className={`ws-btn ${autoHideFlyout ? 'active' : ''}`}
+          onClick={toggleFlyoutAutoHide}
+          aria-pressed={autoHideFlyout}
+          title="Auto-hide the block palette after picking a block"
+        >
+          {autoHideFlyout ? 'Auto-hide: ON' : 'Auto-hide'}
+        </button>
+      </div>
+    </>
+  );
 }
