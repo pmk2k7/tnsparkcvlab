@@ -164,6 +164,7 @@ export const toolbox: Blockly.utils.toolbox.ToolboxDefinition = {
         { kind: 'block', type: 'counter_zone' },
         { kind: 'block', type: 'counter_reset' },
         { kind: 'block', type: 'counter_count' },
+        { kind: 'block', type: 'smart_tracking' },
         { kind: 'sep' },
         // Deep-learning detectors come after the classic tools.
         { kind: 'label', text: 'Train' },

@@ -3162,6 +3162,29 @@ Blockly.common.defineBlocks({
       this.setTooltip('Total number of objects that entered the count zone (counted once per entry).');
     },
   },
+  smart_tracking: {
+    init(this: Blockly.Block) {
+      this.appendDummyInput()
+        .appendField('smart tracking')
+        .appendField(
+          new Blockly.FieldDropdown([
+            ['ON', 'on'],
+            ['OFF', 'off'],
+          ]),
+          'STATE',
+        )
+        .appendField('fps')
+        .appendField(new Blockly.FieldNumber(8, 1, 30, 1), 'FPS')
+        .appendField('iou')
+        .appendField(new Blockly.FieldNumber(0.3, 0.05, 0.95, 0.05), 'IOU');
+      this.setPreviousStatement(true, null);
+      this.setNextStatement(true, null);
+      this.setStyle('object_style');
+      this.setTooltip(
+        'Optional IoU + Kalman tracking for faster moving objects in count zone. Leave out to keep classic counting unchanged.',
+      );
+    },
+  },
   box_overlap_value: {
     init(this: Blockly.Block) {
       this.appendDummyInput()

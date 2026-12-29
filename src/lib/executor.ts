@@ -29,6 +29,7 @@ import {
   type PixelBox,
 } from './boxes';
 import { counterState } from './counter';
+import { smartTrackerState, type TrackBox } from './smartTracker';
 import { videoControl } from './videoControl';
 import {
   applyChannelGain,
@@ -191,6 +192,7 @@ export class Runner {
   private rps = { player: '', cpu: '', result: '' };
   private variables = new Map<string, unknown>();
   private soundAt = new Map<string, number>();
+  private objectDetectBusy = false;
 
   constructor(
     private workspace: Blockly.WorkspaceSvg,
@@ -595,6 +597,8 @@ export class Runner {
     manualBoxState.resetRun();
     roiState.resetForRun();
     counterState.reset();
+    smartTrackerState.resetRun();
+    this.objectDetectBusy = false;
     this.hooks.setRunning(true);
     this.hooks.log('Run started', 'info');
 
@@ -1038,7 +1042,7 @@ export class Runner {
       case 'spots_count':
         return spotState.count();
       case 'counter_count':
-        return counterState.getCount();
+        return this.getCrossingCount();
       case 'spots_area':
         return spotState.area();
       case 'sat_weather_value':
@@ -2191,7 +2195,7 @@ export class Runner {
         detectorState.clearCrop();
         try {
           const results = await detectorState.detect(stage.frameCanvas);
-          if (counterState.getZone()) counterState.update(results);
+          if (counterState.getZone()) this.updateCrossingCounter(results);
           stage.redraw();
           if (detectorState.shouldDrawBoxes) {
             drawDetections(stage.frameCanvas, results);
@@ -2199,7 +2203,7 @@ export class Runner {
           this.drawCountZone();
           stage.refresh();
           const labelNote = onlyLabel && onlyLabel !== 'any' ? ` (${onlyLabel} only)` : '';
-          const countNote = counterState.getZone() ? `, total crossed: ${counterState.getCount()}` : '';
+          const countNote = counterState.getZone() ? `, total crossed: ${this.getCrossingCount()}` : '';
           this.hooks.log(
             results.length
               ? `Detected ${results.length} object${results.length === 1 ? '' : 's'}${labelNote}${countNote}`
@@ -2226,7 +2230,16 @@ export class Runner {
       }
       case 'counter_reset': {
         counterState.reset();
+        smartTrackerState.reset();
         this.hooks.log('Object crossing count reset to 0', 'info');
+        break;
+      }
+      case 'smart_tracking': {
+        this.applySmartTrackingBlock(block, true);
+        if (stage.hasImage && counterState.getZone()) {
+          this.drawCountZone();
+          stage.refresh();
+        }
         break;
       }
       case 'object_draw': {
@@ -2333,7 +2346,7 @@ export class Runner {
           }
         }
         const found = spotState.find(stage.frame, minArea, mode);
-        if (counterState.getZone()) counterState.update(spotState.getSpots());
+        if (counterState.getZone()) this.updateCrossingCounter(spotState.getSpots());
         const label = mode === 'spots' && modelState.isLoaded ? modelState.getLabel() : '';
         // The finder decides where the boxes go. The classifier is only used
         // for the caption, so boxes still appear when the model says
@@ -2596,11 +2609,42 @@ export class Runner {
     if (refresh) stage.refresh();
   }
 
+  private getCrossingCount(): number {
+    return smartTrackerState.isEnabled()
+      ? smartTrackerState.getCount()
+      : counterState.getCount();
+  }
+
+  private updateCrossingCounter(boxes: TrackBox[]) {
+    if (smartTrackerState.isEnabled()) {
+      smartTrackerState.update(counterState.getZone(), boxes);
+    } else {
+      counterState.update(boxes);
+    }
+  }
+
+  private applySmartTrackingBlock(block: Blockly.Block, logChange = false) {
+    const enabled = String(block.getFieldValue('STATE') ?? 'on') === 'on';
+    const fps = this.numberField(block, 'FPS', 8);
+    const iouThreshold = this.numberField(block, 'IOU', 0.3);
+    smartTrackerState.configure({ enabled, fps, iouThreshold });
+    if (logChange) {
+      const cfg = smartTrackerState.getConfig();
+      this.hooks.log(
+        cfg.enabled
+          ? `Smart tracking ON (IoU ≥ ${cfg.iouThreshold.toFixed(2)}, ${cfg.fps} fps, Kalman)`
+          : 'Smart tracking OFF (classic nearest-centroid counter)',
+        'info',
+      );
+    }
+  }
+
   private drawCountZone() {
     const zone = counterState.getZone();
     if (!zone) return;
     const ctx = stage.frameCanvas.getContext('2d');
     if (!ctx) return;
+    const smart = smartTrackerState.isEnabled();
     ctx.save();
     ctx.strokeStyle = '#22C55E';
     ctx.lineWidth = 2;
@@ -2609,8 +2653,26 @@ export class Runner {
     ctx.setLineDash([]);
     ctx.fillStyle = 'rgba(34,197,94,0.08)';
     ctx.fillRect(zone.x1, zone.y1, zone.x2 - zone.x1, zone.y2 - zone.y1);
+    if (smart) {
+      ctx.font = 'bold 11px sans-serif';
+      for (const tr of smartTrackerState.getTracks()) {
+        const predicted = tr.missed > 0;
+        ctx.fillStyle = predicted ? 'rgba(56,189,248,0.65)' : '#22C55E';
+        ctx.beginPath();
+        ctx.arc(tr.cx, tr.cy, predicted ? 4 : 5, 0, Math.PI * 2);
+        ctx.fill();
+        const tag = `#${tr.id}`;
+        const tw = ctx.measureText(tag).width;
+        ctx.fillStyle = predicted ? 'rgba(56,189,248,0.85)' : 'rgba(34,197,94,0.9)';
+        ctx.fillRect(tr.cx + 6, tr.cy - 9, tw + 6, 13);
+        ctx.fillStyle = '#052e16';
+        ctx.fillText(tag, tr.cx + 9, tr.cy + 1);
+      }
+    }
     ctx.font = 'bold 12px sans-serif';
-    const label = `count zone  total: ${counterState.getCount()}`;
+    const label = smart
+      ? `count zone (smart)  total: ${this.getCrossingCount()}`
+      : `count zone  total: ${this.getCrossingCount()}`;
     const m = ctx.measureText(label);
     const tx = zone.x1;
     const ty = Math.max(14, zone.y1 - 4);
@@ -3185,6 +3247,13 @@ export class Runner {
     const spotFindBlocks = blocks.filter((b) => b.type === 'spots_find');
     const spotDrawBlocks = blocks.filter((b) => b.type === 'spots_draw');
     const roiTrackBlocks = blocks.filter((b) => b.type === 'roi_track');
+    const smartTrackBlocks = blocks.filter((b) => b.type === 'smart_tracking');
+    if (smartTrackBlocks.length) {
+      this.applySmartTrackingBlock(smartTrackBlocks[smartTrackBlocks.length - 1], false);
+    }
+    const liveDetectInterval = smartTrackerState.isEnabled()
+      ? smartTrackerState.getIntervalMs()
+      : 250;
     if (
       !analyzeBlocks.length &&
       !displayBlocks.length &&
@@ -3199,6 +3268,7 @@ export class Runner {
       !spotFindBlocks.length &&
       !spotDrawBlocks.length &&
       !roiTrackBlocks.length &&
+      !smartTrackBlocks.length &&
       !actionBlocks.length
     ) {
       return;
@@ -3226,7 +3296,7 @@ export class Runner {
 
     if (spotFindBlocks.length && stage.hasImage && stage.frame) {
       const now = performance.now();
-      if (now - this.lastSpotAt >= 250) {
+      if (now - this.lastSpotAt >= liveDetectInterval) {
         this.lastSpotAt = now;
         spotState.setDrawBoxes(String(spotFindBlocks[0].getFieldValue('STATE') ?? 'on') === 'on');
         spotState.find(
@@ -3234,7 +3304,9 @@ export class Runner {
           this.numberField(spotFindBlocks[0], 'MIN', 0.3),
           String(spotFindBlocks[0].getFieldValue('MODE') ?? 'spots') as RegionMode,
         );
-        if (counterState.getZone()) counterState.update(spotState.getSpots());
+        if (counterState.getZone()) this.updateCrossingCounter(spotState.getSpots());
+      } else if (smartTrackerState.isEnabled() && counterState.getZone()) {
+        smartTrackerState.predict(now);
       }
     }
 
@@ -3245,14 +3317,18 @@ export class Runner {
         String(objectDetectBlocks[0].getFieldValue('STATE') ?? 'on') === 'on',
       );
       const now = performance.now();
-      if (now - this.lastObjectAt >= 250) {
+      if (now - this.lastObjectAt >= liveDetectInterval && !this.objectDetectBusy) {
         this.lastObjectAt = now;
+        this.objectDetectBusy = true;
         detectorState.clearCrop();
         const base = stage.frame;
-        if (!base) return;
+        if (!base) {
+          this.objectDetectBusy = false;
+          return;
+        }
         try {
           await detectorState.detect(stage.frameCanvas);
-          if (counterState.getZone()) counterState.update(detectorState.getResults());
+          if (counterState.getZone()) this.updateCrossingCounter(detectorState.getResults());
           for (const block of objectCropBlocks) {
             const label = String(block.getFieldValue('LABEL') ?? 'any');
             detectorState.setCrop(detectorState.crop(base, label));
@@ -3271,7 +3347,11 @@ export class Runner {
         } catch (error) {
           const reason = error instanceof Error ? error.message : String(error);
           this.hooks.log(`Detection failed: ${reason}`, 'error');
+        } finally {
+          this.objectDetectBusy = false;
         }
+      } else if (smartTrackerState.isEnabled() && counterState.getZone()) {
+        smartTrackerState.predict(now);
       }
       // Redraw the cached boxes every frame so they do not flash between detections.
       if (detectorState.shouldDrawBoxes) {
