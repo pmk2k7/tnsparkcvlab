@@ -6,9 +6,31 @@
  */
 
 const FORECAST_URL = 'https://api.open-meteo.com/v1/forecast';
+const GEOCODE_URL = 'https://geocoding-api.open-meteo.com/v1/search';
 const CACHE_MS = 10 * 60 * 1000;
 
+/** Bounding box covering India, Arabian Sea and Bay of Bengal. */
+export const INDIA_BOUNDS: [[number, number], [number, number]] = [
+  [6.0, 66.0],
+  [37.5, 98.0],
+];
+
+export const INDIA_CENTER: LatLon = [22.0, 79.0];
+
 export type LatLon = [number, number];
+
+export type CurrentWeather = {
+  time: string;
+  temperature_2m: number;
+  apparent_temperature: number;
+  relative_humidity_2m: number;
+  precipitation: number;
+  surface_pressure: number;
+  cloud_cover: number;
+  wind_speed_10m: number;
+  wind_direction_10m: number;
+  weather_code: number;
+};
 
 export type HourlyWeather = {
   time: string[];
@@ -19,6 +41,21 @@ export type HourlyWeather = {
   precipitation: number[];
   wind_speed_700hPa: number[];
   wind_direction_700hPa: number[];
+  temperature_2m: number[];
+  apparent_temperature: number[];
+  precipitation_probability: number[];
+  surface_pressure: number[];
+  weather_code: number[];
+};
+
+export type DailyWeather = {
+  time: string[];
+  weather_code: number[];
+  temperature_2m_max: number[];
+  temperature_2m_min: number[];
+  precipitation_sum: number[];
+  precipitation_probability_max: number[];
+  wind_speed_10m_max: number[];
 };
 
 export type WeatherForecast = {
@@ -26,7 +63,25 @@ export type WeatherForecast = {
   lat: number;
   lon: number;
   utcOffsetSeconds: number;
+  current: CurrentWeather | null;
   hourly: HourlyWeather;
+  daily: DailyWeather | null;
+};
+
+export type GeocodingResult = {
+  id: number;
+  name: string;
+  admin1?: string;
+  country?: string;
+  countryCode?: string;
+  latitude: number;
+  longitude: number;
+  label: string;
+};
+
+export type WeatherAlert = {
+  kind: 'rain' | 'wind' | 'pressure' | 'heat';
+  text: string;
 };
 
 export type DriftArrow = {
@@ -45,6 +100,10 @@ export type DriftArrow = {
 };
 
 export const WEATHER_METRICS: Array<[string, string]> = [
+  ['temperature (°C)', 'temperature'],
+  ['feels like (°C)', 'apparent_temperature'],
+  ['rain chance (%)', 'precipitation_probability'],
+  ['pressure (hPa)', 'surface_pressure'],
   ['cloud cover (%)', 'cloud_cover'],
   ['humidity (%)', 'humidity'],
   ['wind speed (km/h)', 'wind_speed'],
@@ -55,6 +114,10 @@ export const WEATHER_METRICS: Array<[string, string]> = [
 ];
 
 export type WeatherMetric =
+  | 'temperature'
+  | 'apparent_temperature'
+  | 'precipitation_probability'
+  | 'surface_pressure'
   | 'cloud_cover'
   | 'humidity'
   | 'wind_speed'
@@ -79,7 +142,7 @@ function numericArray(value: unknown, length: number): number[] {
   return Array.from({ length }, (_, i) => finite(raw[i], NaN));
 }
 
-/** Fetch 72 hours (forecast_days=3) of hourly weather for one coordinate. */
+/** Fetch 7 days (168 hours) of live + hourly + daily weather for one coordinate. */
 export async function fetchWeatherForecast(
   lat: number,
   lon: number,
@@ -96,6 +159,17 @@ export async function fetchWeatherForecast(
   const params = new URLSearchParams({
     latitude: String(lat),
     longitude: String(lon),
+    current: [
+      'temperature_2m',
+      'apparent_temperature',
+      'relative_humidity_2m',
+      'precipitation',
+      'surface_pressure',
+      'cloud_cover',
+      'wind_speed_10m',
+      'wind_direction_10m',
+      'weather_code',
+    ].join(','),
     hourly: [
       'cloud_cover',
       'relative_humidity_2m',
@@ -104,8 +178,21 @@ export async function fetchWeatherForecast(
       'precipitation',
       'wind_speed_700hPa',
       'wind_direction_700hPa',
+      'temperature_2m',
+      'apparent_temperature',
+      'precipitation_probability',
+      'surface_pressure',
+      'weather_code',
     ].join(','),
-    forecast_days: '3',
+    daily: [
+      'weather_code',
+      'temperature_2m_max',
+      'temperature_2m_min',
+      'precipitation_sum',
+      'precipitation_probability_max',
+      'wind_speed_10m_max',
+    ].join(','),
+    forecast_days: '7',
     wind_speed_unit: 'kmh',
     timezone: 'auto',
   });
@@ -122,11 +209,46 @@ export async function fetchWeatherForecast(
     throw new Error('Open-Meteo returned no hourly data.');
   }
 
+  const rawCurrent = data.current as Record<string, unknown> | undefined;
+  const current: CurrentWeather | null = rawCurrent
+    ? {
+        time: String(rawCurrent.time ?? ''),
+        temperature_2m: finite(rawCurrent.temperature_2m, NaN),
+        apparent_temperature: finite(rawCurrent.apparent_temperature, NaN),
+        relative_humidity_2m: finite(rawCurrent.relative_humidity_2m, NaN),
+        precipitation: finite(rawCurrent.precipitation, 0),
+        surface_pressure: finite(rawCurrent.surface_pressure, NaN),
+        cloud_cover: finite(rawCurrent.cloud_cover, 0),
+        wind_speed_10m: finite(rawCurrent.wind_speed_10m, 0),
+        wind_direction_10m: finite(rawCurrent.wind_direction_10m, 0),
+        weather_code: finite(rawCurrent.weather_code, 0),
+      }
+    : null;
+
+  const rawDaily = data.daily as Record<string, unknown> | undefined;
+  const rawDailyTime = rawDaily?.time;
+  const daily: DailyWeather | null =
+    rawDaily && Array.isArray(rawDailyTime) && rawDailyTime.length > 0
+      ? {
+          time: rawDailyTime.map((value) => String(value)),
+          weather_code: numericArray(rawDaily.weather_code, rawDailyTime.length),
+          temperature_2m_max: numericArray(rawDaily.temperature_2m_max, rawDailyTime.length),
+          temperature_2m_min: numericArray(rawDaily.temperature_2m_min, rawDailyTime.length),
+          precipitation_sum: numericArray(rawDaily.precipitation_sum, rawDailyTime.length),
+          precipitation_probability_max: numericArray(
+            rawDaily.precipitation_probability_max,
+            rawDailyTime.length,
+          ),
+          wind_speed_10m_max: numericArray(rawDaily.wind_speed_10m_max, rawDailyTime.length),
+        }
+      : null;
+
   const length = rawTime.length;
   const forecast: WeatherForecast = {
     lat,
     lon,
     utcOffsetSeconds: finite(data.utc_offset_seconds),
+    current,
     hourly: {
       time: rawTime.map((value) => String(value)),
       cloud_cover: numericArray(rawHourly.cloud_cover, length),
@@ -136,11 +258,117 @@ export async function fetchWeatherForecast(
       precipitation: numericArray(rawHourly.precipitation, length),
       wind_speed_700hPa: numericArray(rawHourly.wind_speed_700hPa, length),
       wind_direction_700hPa: numericArray(rawHourly.wind_direction_700hPa, length),
+      temperature_2m: numericArray(rawHourly.temperature_2m, length),
+      apparent_temperature: numericArray(rawHourly.apparent_temperature, length),
+      precipitation_probability: numericArray(rawHourly.precipitation_probability, length),
+      surface_pressure: numericArray(rawHourly.surface_pressure, length),
+      weather_code: numericArray(rawHourly.weather_code, length),
     },
+    daily,
   };
 
   cache.set(key, { at: Date.now(), forecast });
   return forecast;
+}
+
+function parseGeoResults(raw: unknown): GeocodingResult[] {
+  if (!Array.isArray(raw)) return [];
+  const out: GeocodingResult[] = [];
+  for (const item of raw) {
+    const r = item as Record<string, unknown>;
+    const lat = Number(r.latitude);
+    const lon = Number(r.longitude);
+    const name = String(r.name ?? '').trim();
+    if (!name || !Number.isFinite(lat) || !Number.isFinite(lon)) continue;
+    const admin1 = r.admin1 ? String(r.admin1).trim() : undefined;
+    const country = r.country ? String(r.country).trim() : undefined;
+    const countryCode = r.country_code ? String(r.country_code).trim() : undefined;
+    const parts = [name];
+    if (admin1 && admin1 !== name) parts.push(admin1);
+    if (country && countryCode !== 'IN') parts.push(country);
+    out.push({
+      id: finite(r.id, out.length + 1),
+      name,
+      admin1,
+      country,
+      countryCode,
+      latitude: lat,
+      longitude: lon,
+      label: parts.join(', '),
+    });
+  }
+  return out;
+}
+
+/** Search Indian places first via Open-Meteo Geocoding API, falling back to global results. */
+export async function searchLocation(
+  query: string,
+  signal?: AbortSignal,
+): Promise<GeocodingResult[]> {
+  const q = query.trim();
+  if (q.length < 2) return [];
+
+  const run = async (indiaOnly: boolean) => {
+    const params = new URLSearchParams({
+      name: q,
+      count: '6',
+      language: 'en',
+      format: 'json',
+    });
+    if (indiaOnly) params.set('countryCode', 'IN');
+    const res = await fetch(`${GEOCODE_URL}?${params.toString()}`, { signal });
+    if (!res.ok) return [];
+    const data = (await res.json()) as Record<string, unknown>;
+    return parseGeoResults(data.results);
+  };
+
+  const india = await run(true);
+  if (india.length > 0) return india;
+  return run(false);
+}
+
+/** Map WMO weather code to a compact icon and short label. */
+export function weatherCodeInfo(code: number): { icon: string; label: string } {
+  const c = Math.round(code);
+  if (c === 0) return { icon: '☀️', label: 'Clear' };
+  if (c === 1) return { icon: '🌤️', label: 'Mostly clear' };
+  if (c === 2) return { icon: '⛅', label: 'Partly cloudy' };
+  if (c === 3) return { icon: '☁️', label: 'Overcast' };
+  if (c === 45 || c === 48) return { icon: '🌫️', label: 'Fog' };
+  if (c >= 51 && c <= 57) return { icon: '🌦️', label: 'Drizzle' };
+  if (c >= 61 && c <= 65) return { icon: '🌧️', label: 'Rain' };
+  if (c >= 66 && c <= 67) return { icon: '🌧️', label: 'Freezing rain' };
+  if (c >= 71 && c <= 77) return { icon: '❄️', label: 'Snow' };
+  if (c >= 80 && c <= 82) return { icon: '🌦️', label: 'Showers' };
+  if (c >= 85 && c <= 86) return { icon: '🌨️', label: 'Snow showers' };
+  if (c >= 95) return { icon: '⛈️', label: 'Thunderstorm' };
+  return { icon: '🌤️', label: 'Fair' };
+}
+
+/** Simple real-time alert hints derived from live + next 24h forecast values. */
+export function getWeatherAlerts(forecast: WeatherForecast | null): WeatherAlert[] {
+  if (!forecast) return [];
+  const alerts: WeatherAlert[] = [];
+  const h = forecast.hourly;
+  const maxRain = Math.max(0, ...h.precipitation.slice(0, 24).filter(Number.isFinite));
+  const maxProb = Math.max(0, ...h.precipitation_probability.slice(0, 24).filter(Number.isFinite));
+  const maxWind = Math.max(0, ...h.wind_speed_10m.slice(0, 24).filter(Number.isFinite));
+  const maxTemp = Math.max(-Infinity, ...h.temperature_2m.slice(0, 24).filter(Number.isFinite));
+  const pressure = forecast.current?.surface_pressure ?? NaN;
+
+  if (maxRain >= 10 || maxProb >= 85) {
+    alerts.push({ kind: 'rain', text: `Heavy rain risk (${Math.round(maxProb)}%)` });
+  }
+  if (Number.isFinite(pressure) && pressure > 0 && pressure < 1002) {
+    alerts.push({ kind: 'pressure', text: `Low pressure (${Math.round(pressure)} hPa)` });
+  }
+  if (maxWind >= 40) {
+    alerts.push({ kind: 'wind', text: `Strong wind (${Math.round(maxWind)} km/h)` });
+  }
+  if (Number.isFinite(maxTemp) && maxTemp >= 40) {
+    alerts.push({ kind: 'heat', text: `High heat (${Math.round(maxTemp)}°C)` });
+  }
+  return alerts;
 }
 
 /** Destination coordinate from a start point, compass bearing and distance. */
@@ -235,6 +463,14 @@ export function getWeatherValue(
   const at = (values: number[]) => finite(values[index]);
 
   switch (metric) {
+    case 'temperature':
+      return Math.round(at(h.temperature_2m) * 10) / 10;
+    case 'apparent_temperature':
+      return Math.round(at(h.apparent_temperature) * 10) / 10;
+    case 'precipitation_probability':
+      return Math.round(at(h.precipitation_probability));
+    case 'surface_pressure':
+      return Math.round(at(h.surface_pressure));
     case 'cloud_cover':
       return Math.round(at(h.cloud_cover));
     case 'humidity':

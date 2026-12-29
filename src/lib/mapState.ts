@@ -36,6 +36,9 @@ class MapState {
   cloudBounds: MapBounds | null = null;
   markers: MapMarker[] = [];
   active = false;
+  locationName: string | null = null;
+  fitBoundsRequest: { id: number; bounds: MapBounds } | null = null;
+  private fitSeq = 0;
 
   forecast: WeatherForecast | null = null;
   weatherStatus: WeatherStatus = 'idle';
@@ -92,6 +95,7 @@ class MapState {
     this.lon = nextLon;
     if (moved) {
       // Weather values belong to the previous forecast location.
+      this.locationName = null;
       this.cloudCover = null;
       this.cloudAnimation = null;
       this.forecast = null;
@@ -102,6 +106,39 @@ class MapState {
       this.satelliteAnimation = null;
       this.cloudPath = null;
     }
+    this.emit();
+  }
+
+  /** Set the forecast target location (from search, GPS or map click). */
+  setLocation(lat: number, lon: number, label: string | null, zoom?: number) {
+    if (!Number.isFinite(lat) || !Number.isFinite(lon)) return;
+    const nextLat = Math.max(-90, Math.min(90, lat));
+    const nextLon = Math.max(-180, Math.min(180, lon));
+    const moved = Math.abs(nextLat - this.lat) > 0.0001 || Math.abs(nextLon - this.lon) > 0.0001;
+    this.lat = nextLat;
+    this.lon = nextLon;
+    this.locationName = label;
+    if (zoom !== undefined && Number.isFinite(zoom)) {
+      this.zoom = Math.max(1, Math.min(19, Math.round(zoom)));
+    }
+    if (moved) {
+      this.cloudCover = null;
+      this.cloudAnimation = null;
+      this.forecast = null;
+      this.weatherStatus = 'idle';
+      this.weatherError = null;
+      this.satelliteClouds = null;
+      this.satelliteFrame = 0;
+      this.satelliteAnimation = null;
+      this.cloudPath = null;
+    }
+    this.emit();
+  }
+
+  /** Fit the Leaflet map view to a geographic bounding box (e.g. all of India). */
+  requestFitBounds(bounds: MapBounds) {
+    this.fitSeq += 1;
+    this.fitBoundsRequest = { id: this.fitSeq, bounds };
     this.emit();
   }
 

@@ -1,12 +1,29 @@
-import { useEffect, useRef, useSyncExternalStore } from 'react';
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
 import markerIcon from 'leaflet/dist/images/marker-icon.png';
 import markerIcon2x from 'leaflet/dist/images/marker-icon-2x.png';
 import markerShadow from 'leaflet/dist/images/marker-shadow.png';
 import { mapState } from '../lib/mapState';
-import { buildDriftArrow, WEATHER_ATTRIBUTION, type DriftArrow } from '../lib/weather';
+import {
+  buildDriftArrow,
+  fetchWeatherForecast,
+  getWeatherAlerts,
+  INDIA_BOUNDS,
+  searchLocation,
+  WEATHER_ATTRIBUTION,
+  weatherCodeInfo,
+  type DriftArrow,
+  type GeocodingResult,
+} from '../lib/weather';
 import { bearingLabel, formatSatelliteTime } from '../lib/satellite';
+
+function formatDayLabel(isoDate: string, index: number): string {
+  if (index === 0) return 'Today';
+  const parsed = Date.parse(`${isoDate}T00:00:00`);
+  if (!Number.isFinite(parsed)) return isoDate;
+  return new Date(parsed).toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric' });
+}
 
 L.Icon.Default.mergeOptions({
   iconUrl: markerIcon,
@@ -62,6 +79,75 @@ export function MapPane({
   const satelliteRef = useRef<L.LayerGroup | null>(null);
   const satelliteImageRef = useRef<L.ImageOverlay | null>(null);
   const satelliteTagRef = useRef<L.Marker | null>(null);
+  const pickPinRef = useRef<L.CircleMarker | null>(null);
+  const lastFitIdRef = useRef(0);
+  const weatherAbortRef = useRef<AbortController | null>(null);
+  const searchAbortRef = useRef<AbortController | null>(null);
+
+  const [query, setQuery] = useState('');
+  const [results, setResults] = useState<GeocodingResult[]>([]);
+  const [searching, setSearching] = useState(false);
+  const [showSuggestions, setShowSuggestions] = useState(false);
+  const [showForecast, setShowForecast] = useState(false);
+  const [gpsBusy, setGpsBusy] = useState(false);
+  const [uiNote, setUiNote] = useState<string | null>(null);
+
+  const loadForecastFor = useCallback(
+    async (lat: number, lon: number, label: string | null, zoom?: number) => {
+      if (isOriginal) return;
+      weatherAbortRef.current?.abort();
+      const controller = new AbortController();
+      weatherAbortRef.current = controller;
+      setUiNote(null);
+      setShowForecast(true);
+      mapState.setLocation(lat, lon, label, zoom);
+      mapState.setWeatherStatus('loading');
+      try {
+        const forecast = await fetchWeatherForecast(lat, lon, controller.signal);
+        if (controller.signal.aborted) return;
+        mapState.setForecast(forecast);
+      } catch (error) {
+        if (controller.signal.aborted) return;
+        const msg = error instanceof Error ? error.message : String(error);
+        mapState.setWeatherStatus('error', msg);
+      }
+    },
+    [isOriginal],
+  );
+
+  useEffect(() => {
+    if (isOriginal) return;
+    const trimmed = query.trim();
+    if (trimmed.length < 2) {
+      setResults([]);
+      setSearching(false);
+      return;
+    }
+    const timer = window.setTimeout(async () => {
+      searchAbortRef.current?.abort();
+      const controller = new AbortController();
+      searchAbortRef.current = controller;
+      setSearching(true);
+      try {
+        const hits = await searchLocation(trimmed, controller.signal);
+        if (!controller.signal.aborted) setResults(hits);
+      } catch {
+        if (!controller.signal.aborted) setResults([]);
+      } finally {
+        if (!controller.signal.aborted) setSearching(false);
+      }
+    }, 300);
+    return () => {
+      window.clearTimeout(timer);
+    };
+  }, [query, isOriginal]);
+
+  useEffect(() => {
+    return () => {
+      weatherAbortRef.current?.abort();
+      searchAbortRef.current?.abort();
+    };
+  }, []);
 
   useEffect(() => {
     const host = hostRef.current;
@@ -91,11 +177,20 @@ export function MapPane({
         [b.getNorth(), b.getEast()],
       ]);
     };
+    const onMapClick = (event: L.LeafletMouseEvent) => {
+      if (isOriginal) return;
+      const { lat, lng } = event.latlng;
+      const label = `${lat.toFixed(2)}°N, ${lng.toFixed(2)}°E`;
+      setShowSuggestions(false);
+      void loadForecastFor(lat, lng, label);
+    };
     map.on('moveend zoomend', syncBounds);
+    map.on('click', onMapClick);
     syncBounds();
 
     return () => {
       map.off('moveend zoomend', syncBounds);
+      map.off('click', onMapClick);
       map.remove();
       mapRef.current = null;
       tileRef.current = null;
@@ -107,8 +202,9 @@ export function MapPane({
       satelliteRef.current = null;
       satelliteImageRef.current = null;
       satelliteTagRef.current = null;
+      pickPinRef.current = null;
     };
-  }, []);
+  }, [isOriginal, loadForecastFor]);
 
   useEffect(() => {
     const map = mapRef.current;
@@ -120,11 +216,39 @@ export function MapPane({
   useEffect(() => {
     const map = mapRef.current;
     if (!map) return;
+
+    const req = mapState.fitBoundsRequest;
+    if (req && req.id !== lastFitIdRef.current) {
+      lastFitIdRef.current = req.id;
+      map.fitBounds(req.bounds as L.LatLngBoundsExpression, { padding: [16, 16], animate: false });
+      return;
+    }
+
     const target = L.latLng(mapState.lat, mapState.lon);
     if (map.getZoom() !== mapState.zoom || map.getCenter().distanceTo(target) > 1) {
       map.setView(target, mapState.zoom, { animate: false });
     }
   }, [version]);
+
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || isOriginal) return;
+    if (pickPinRef.current) {
+      map.removeLayer(pickPinRef.current);
+      pickPinRef.current = null;
+    }
+    if (mapState.locationName) {
+      pickPinRef.current = L.circleMarker([mapState.lat, mapState.lon], {
+        radius: 7,
+        color: '#ffffff',
+        weight: 2,
+        fillColor: '#2563eb',
+        fillOpacity: 0.95,
+      })
+        .bindTooltip(mapState.locationName, { permanent: false })
+        .addTo(map);
+    }
+  }, [version, isOriginal]);
 
   useEffect(() => {
     const map = mapRef.current;
@@ -571,13 +695,70 @@ export function MapPane({
     return () => window.clearInterval(timer);
   }, [mapState.satelliteAnimation?.runId, isOriginal]);
 
+  const handlePickPlace = (place: GeocodingResult) => {
+    setQuery(place.name);
+    setShowSuggestions(false);
+    void loadForecastFor(place.latitude, place.longitude, place.label, 9);
+  };
+
+  const handleIndiaView = () => {
+    setShowSuggestions(false);
+    setUiNote(null);
+    mapState.requestFitBounds(INDIA_BOUNDS);
+  };
+
+  const handleGps = () => {
+    setShowSuggestions(false);
+    if (!navigator.geolocation) {
+      setUiNote('GPS is not supported in this browser.');
+      setShowForecast(true);
+      return;
+    }
+    setGpsBusy(true);
+    setUiNote(null);
+    navigator.geolocation.getCurrentPosition(
+      (pos) => {
+        setGpsBusy(false);
+        void loadForecastFor(pos.coords.latitude, pos.coords.longitude, 'My location', 10);
+      },
+      () => {
+        setGpsBusy(false);
+        setUiNote('Location permission denied or unavailable.');
+        setShowForecast(true);
+      },
+      { enableHighAccuracy: false, timeout: 10000 },
+    );
+  };
+
+  const handleForecastToggle = () => {
+    if (!showForecast) {
+      setShowForecast(true);
+      if (!mapState.forecast && mapState.weatherStatus !== 'loading') {
+        void loadForecastFor(
+          mapState.lat,
+          mapState.lon,
+          mapState.locationName ?? `${mapState.lat.toFixed(2)}°N, ${mapState.lon.toFixed(2)}°E`,
+        );
+      }
+    } else {
+      setShowForecast(false);
+    }
+  };
+
   const path = !isOriginal ? mapState.cloudPath : null;
+  const forecast = !isOriginal ? mapState.forecast : null;
+  const current = forecast?.current ?? null;
+  const daily = forecast?.daily ?? null;
+  const alerts = getWeatherAlerts(forecast);
+  const currentInfo = current ? weatherCodeInfo(current.weather_code) : null;
+  const currentRainProb = forecast?.hourly.precipitation_probability?.[0];
 
   return (
     <div className={`map-pane ${fullscreen ? 'fullscreen' : ''} ${className}`.trim()}>
       <div className="map-head">
         <span>SAT Map</span>
         <span className="map-readout" title={mapState.weatherError ?? WEATHER_ATTRIBUTION}>
+          {mapState.locationName ? `${mapState.locationName} · ` : ''}
           {mapState.lat.toFixed(4)}, {mapState.lon.toFixed(4)} · z{mapState.zoom}
           {!isOriginal && mapState.weatherStatus === 'loading' ? ' · weather…' : ''}
           {!isOriginal && mapState.weatherStatus === 'ready' ? ' · Open-Meteo' : ''}
@@ -585,6 +766,77 @@ export function MapPane({
           {!isOriginal && mapState.cloudAnimation ? ' · clouds' : ''}
         </span>
       </div>
+      {!isOriginal && (
+        <div className="sat-toolbar">
+          <div className="sat-search-wrap">
+            <input
+              type="search"
+              className="sat-search-input"
+              value={query}
+              placeholder="Search city in India…"
+              aria-label="Search city or town for weather forecast"
+              onFocus={() => setShowSuggestions(true)}
+              onChange={(e) => {
+                setQuery(e.target.value);
+                setShowSuggestions(true);
+              }}
+              onKeyDown={(e) => {
+                if (e.key === 'Escape') setShowSuggestions(false);
+                if (e.key === 'Enter' && results.length > 0) handlePickPlace(results[0]);
+              }}
+            />
+            {showSuggestions && query.trim().length >= 2 && (
+              <div className="sat-suggestions" aria-label="Search suggestions">
+                {searching ? (
+                  <div className="sat-suggestion-empty">Searching…</div>
+                ) : results.length === 0 ? (
+                  <div className="sat-suggestion-empty">No matching places</div>
+                ) : (
+                  results.map((place) => (
+                    <button
+                      key={place.id}
+                      type="button"
+                      className="sat-suggestion-item"
+                      onClick={() => handlePickPlace(place)}
+                    >
+                      <span>{place.label}</span>
+                      <span className="sat-suggestion-coord">
+                        {place.latitude.toFixed(2)}, {place.longitude.toFixed(2)}
+                      </span>
+                    </button>
+                  ))
+                )}
+              </div>
+            )}
+          </div>
+          <button
+            type="button"
+            className="sat-btn"
+            onClick={handleIndiaView}
+            title="Zoom to full India map"
+          >
+            India
+          </button>
+          <button
+            type="button"
+            className="sat-btn"
+            onClick={handleGps}
+            disabled={gpsBusy}
+            title="Use my current location (GPS)"
+          >
+            {gpsBusy ? 'GPS…' : 'My loc'}
+          </button>
+          <button
+            type="button"
+            className={`sat-btn ${showForecast ? 'active' : ''}`}
+            onClick={handleForecastToggle}
+            aria-pressed={showForecast}
+            title="Show or hide 7-day weather forecast"
+          >
+            Forecast
+          </button>
+        </div>
+      )}
       <div className="map-canvas" ref={hostRef} />
       {path ? (
         <div className="cloud-path-card" aria-live="polite">
@@ -615,6 +867,116 @@ export function MapPane({
           </div>
         </div>
       ) : null}
+      {!isOriginal && showForecast && (
+        <section className="forecast-drawer" aria-label="Weather forecast" aria-live="polite">
+          <div className="forecast-head">
+            <div className="forecast-title">
+              {currentInfo ? <span className="forecast-icon">{currentInfo.icon}</span> : null}
+              <span>
+                {mapState.locationName ??
+                  `${mapState.lat.toFixed(2)}°N, ${mapState.lon.toFixed(2)}°E`}
+              </span>
+              {current && Number.isFinite(current.temperature_2m) ? (
+                <strong className="forecast-temp">{Math.round(current.temperature_2m)}°C</strong>
+              ) : null}
+              {currentInfo ? <span className="forecast-cond">{currentInfo.label}</span> : null}
+            </div>
+            <button
+              type="button"
+              className="forecast-close"
+              onClick={() => setShowForecast(false)}
+              aria-label="Close forecast panel"
+            >
+              ✕
+            </button>
+          </div>
+          {uiNote ? <div className="forecast-note">{uiNote}</div> : null}
+          {mapState.weatherStatus === 'loading' ? (
+            <div className="forecast-note">Loading live weather &amp; 7-day forecast…</div>
+          ) : mapState.weatherStatus === 'error' ? (
+            <div className="forecast-note error">
+              {mapState.weatherError ?? 'Could not fetch forecast.'}
+            </div>
+          ) : null}
+          {alerts.length > 0 && (
+            <div className="forecast-alerts">
+              {alerts.map((a) => (
+                <span key={a.kind} className={`forecast-alert ${a.kind}`}>
+                  {a.text}
+                </span>
+              ))}
+            </div>
+          )}
+          {current && (
+            <div className="forecast-grid">
+              <span>
+                Feels{' '}
+                <b>
+                  {Number.isFinite(current.apparent_temperature)
+                    ? `${Math.round(current.apparent_temperature)}°C`
+                    : '—'}
+                </b>
+              </span>
+              <span>
+                Rain %{' '}
+                <b>{Number.isFinite(currentRainProb) ? `${Math.round(currentRainProb!)}%` : '—'}</b>
+              </span>
+              <span>
+                Humidity{' '}
+                <b>
+                  {Number.isFinite(current.relative_humidity_2m)
+                    ? `${Math.round(current.relative_humidity_2m)}%`
+                    : '—'}
+                </b>
+              </span>
+              <span>
+                Wind <b>{Math.round(current.wind_speed_10m)} km/h</b>
+              </span>
+              <span>
+                Pressure{' '}
+                <b>
+                  {Number.isFinite(current.surface_pressure)
+                    ? `${Math.round(current.surface_pressure)} hPa`
+                    : '—'}
+                </b>
+              </span>
+              <span>
+                Cloud <b>{Math.round(current.cloud_cover)}%</b>
+              </span>
+            </div>
+          )}
+          {daily && daily.time.length > 0 && (
+            <div className="forecast-days">
+              {daily.time.slice(0, 7).map((day, idx) => {
+                const info = weatherCodeInfo(daily.weather_code[idx] ?? 0);
+                const maxT = daily.temperature_2m_max[idx];
+                const minT = daily.temperature_2m_min[idx];
+                const prob = daily.precipitation_probability_max[idx];
+                const rain = daily.precipitation_sum[idx];
+                return (
+                  <div key={day} className="forecast-day">
+                    <div className="forecast-day-label">{formatDayLabel(day, idx)}</div>
+                    <div className="forecast-day-icon" title={info.label}>
+                      {info.icon}
+                    </div>
+                    <div className="forecast-day-temp">
+                      <b>{Number.isFinite(maxT) ? Math.round(maxT) : '—'}°</b>{' '}
+                      <span>{Number.isFinite(minT) ? Math.round(minT) : '—'}°</span>
+                    </div>
+                    <div className="forecast-day-rain">
+                      {Number.isFinite(prob) ? `${Math.round(prob)}%` : '—'}
+                      {Number.isFinite(rain) && rain >= 0.1 ? ` · ${rain.toFixed(1)}mm` : ''}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+          <div className="forecast-foot">
+            Click anywhere on the map for local forecast · {WEATHER_ATTRIBUTION}
+          </div>
+        </section>
+      )}
     </div>
   );
 }
