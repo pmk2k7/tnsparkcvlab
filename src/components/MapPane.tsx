@@ -274,6 +274,7 @@ export function MapPane({
   const [satBusy, setSatBusy] = useState(false);
   const [satNote, setSatNote] = useState<string | null>(null);
   const [uiNote, setUiNote] = useState<string | null>(null);
+  const [windInfoOpen, setWindInfoOpen] = useState(true);
   const [pinSummaries, setPinSummaries] = useState<Record<string, PinWeatherSummary>>({});
 
   const loadForecastFor = useCallback(
@@ -1466,23 +1467,97 @@ export function MapPane({
         </div>
       )}
 
-      {!isOriginal && mapState.windOverlay && forecast && (
-        <div className="sat-wind-legend" aria-label="Wind overlay legend">
-          <span className="wind-dot wind-surface" /> 10m{' '}
-          {Math.round(forecast.hourly.wind_speed_10m[mapState.selectedHour] ?? current?.wind_speed_10m ?? 0)}{' '}
-          km/h
-          {(() => {
-            const upper = getCloudWind(forecast, mapState.selectedHour);
-            if (!upper || upper.level !== '700hPa') return null;
-            return (
-              <>
+      {!isOriginal && mapState.windOverlay && (() => {
+        const s10 = forecast
+          ? Math.round(
+              forecast.hourly.wind_speed_10m[mapState.selectedHour] ??
+                current?.wind_speed_10m ??
+                0,
+            )
+          : null;
+        const d10From = forecast
+          ? (forecast.hourly.wind_direction_10m[mapState.selectedHour] ??
+              current?.wind_direction_10m ??
+              0)
+          : null;
+        const b10 = d10From !== null ? (d10From + 180) % 360 : null;
+        const upper = forecast ? getCloudWind(forecast, mapState.selectedHour) : null;
+        const hasUpper = Boolean(upper && upper.level === '700hPa');
+        const upperDir = hasUpper && upper ? bearingLabel(upper.bearing) : null;
+        const isCoastward = upperDir === 'W' || upperDir === 'NW' || upperDir === 'SW';
+        const isSeaward = upperDir === 'E' || upperDir === 'NE';
+
+        return (
+          <div
+            className={`sat-wind-legend ${windInfoOpen ? 'expanded' : 'collapsed'}`}
+            aria-label="காற்று அம்புக்குறி விளக்கம்"
+          >
+            <div className="wind-legend-head">
+              <div className="wind-legend-summary">
+                <span className="wind-dot wind-surface" />
+                <span>10m{s10 !== null ? ` ${s10} km/h` : ''}</span>
                 <span className="wind-sep">·</span>
-                <span className="wind-dot wind-upper" /> 700hPa {Math.round(upper.speedKmh)} km/h
-              </>
-            );
-          })()}
-        </div>
-      )}
+                <span className="wind-dot wind-upper" />
+                <span>
+                  700hPa{hasUpper && upper ? ` ${Math.round(upper.speedKmh)} km/h` : ''}
+                </span>
+              </div>
+              <button
+                type="button"
+                className="wind-legend-toggle"
+                onClick={() => setWindInfoOpen((v) => !v)}
+                aria-expanded={windInfoOpen}
+                title={windInfoOpen ? 'சுருக்கவும்' : 'விவரத்தைக் காட்டவும்'}
+              >
+                {windInfoOpen ? '▴' : '▾'}
+              </button>
+            </div>
+            {windInfoOpen && (
+              <div className="wind-legend-body">
+                <div className="wind-legend-item">
+                  <span className="wind-arrow-swatch surface" aria-hidden="true">
+                    ➜
+                  </span>
+                  <span>
+                    <b>நீல அம்பு (10m):</b> தரையொட்டிய காற்று (Surface Wind)
+                    {s10 !== null && b10 !== null
+                      ? ` · ${s10} km/h → ${bearingLabel(b10)} ${Math.round(b10)}°`
+                      : ''}
+                  </span>
+                </div>
+                <div className="wind-legend-item">
+                  <span className="wind-arrow-swatch upper" aria-hidden="true">
+                    ➜
+                  </span>
+                  <span>
+                    <b>பச்சை அம்பு (700hPa):</b> சுமார் 3 கி.மீ உயரத்தில் மேகங்களை
+                    வழிநடத்தும் காற்று (Steering Wind)
+                    {hasUpper && upper
+                      ? ` · ${Math.round(upper.speedKmh)} km/h → ${upperDir} ${Math.round(upper.bearing)}°`
+                      : forecast
+                        ? ' · தரவு இல்லை'
+                        : ' · ஏற்றுகிறது…'}
+                  </span>
+                </div>
+                <div className="wind-legend-tip">
+                  பச்சை அம்புக்குறி (700hPa) மீது <b>mouse</b> வைத்து திசை (Bearing) மற்றும்
+                  வேகத்தைக் (km/h) குறித்துக் கொள்ளவும்.
+                </div>
+                <div className="wind-legend-rules">
+                  <div className={`wind-rule ${isCoastward ? 'active-coast' : ''}`}>
+                    <span className="wind-rule-badge coast">W · NW · SW</span>
+                    <span>தமிழ்நாடு கடற்கரை நோக்கி → மேகம் கடற்கரை நோக்கி நகரும்</span>
+                  </div>
+                  <div className={`wind-rule ${isSeaward ? 'active-sea' : ''}`}>
+                    <span className="wind-rule-badge sea">E · NE</span>
+                    <span>கடலின் உட்புறம் → மேகம் கடற்கரையிலிருந்து விலகிச் செல்லும்</span>
+                  </div>
+                </div>
+              </div>
+            )}
+          </div>
+        );
+      })()}
 
       {path ? (
         <div className="cloud-path-card" aria-live="polite">
@@ -1641,6 +1716,47 @@ export function MapPane({
                 title={`Cloud opacity ${mapState.satelliteOpacity}%`}
                 aria-label="Satellite cloud opacity"
               />
+            </div>
+          )}
+
+          {activeMode === 'clouds' && satSet && (
+            <div className="sat-style-legend" aria-label="மேக நிற விளக்கம்">
+              {mapState.satelliteStyle === 'storm' ? (
+                <>
+                  <div className="sat-style-legend-item">
+                    <span className="sat-swatch storm-light" aria-hidden="true" />
+                    <span>
+                      <b>நீலம் / இளநீலம்:</b> லேசான மேகங்கள்
+                    </span>
+                  </div>
+                  <div className="sat-style-legend-item">
+                    <span className="sat-swatch storm-rain" aria-hidden="true" />
+                    <span>
+                      <b>பச்சை / மஞ்சள்:</b> மழைத் திறனுடைய அடர்த்தியான மேகங்கள்
+                    </span>
+                  </div>
+                  <div className="sat-style-legend-item">
+                    <span className="sat-swatch storm-core" aria-hidden="true" />
+                    <span>
+                      <b>ஆரஞ்சு / ஊதா (Magenta):</b> மிக தீவிரமான புயல் / இடி மேகங்கள் (Storm Core)
+                    </span>
+                  </div>
+                </>
+              ) : mapState.satelliteStyle === 'ir' ? (
+                <div className="sat-style-legend-item">
+                  <span className="sat-swatch ir-ramp" aria-hidden="true" />
+                  <span>
+                    <b>IR வெப்பம்:</b> சாம்பல் (தாழ்வான மேகம்) → வெள்ளை (குளிர்) → ஊதா/சிவப்பு (உயர் புயல் மேகம்)
+                  </span>
+                </div>
+              ) : (
+                <div className="sat-style-legend-item">
+                  <span className="sat-swatch cloud-mask" aria-hidden="true" />
+                  <span>
+                    <b>மேக அடுக்கு:</b> அடர்த்தியான வெள்ளை = உயரமான / அடர்த்தியான மேகம் (Himawari-9 IR)
+                  </span>
+                </div>
+              )}
             </div>
           )}
 
