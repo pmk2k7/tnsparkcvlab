@@ -621,6 +621,11 @@ input {
   font: 600 12px var(--ui);
 }
 
+/* Zero-API-key dark basemap using standard OpenStreetMap tiles (overlays stay true-colour). */
+.leaflet-tile-pane .dark-basemap {
+  filter: invert(100%) hue-rotate(180deg) brightness(88%) contrast(96%) saturate(75%);
+}
+
 .cloud-icon {
   background: transparent;
   border: 0;

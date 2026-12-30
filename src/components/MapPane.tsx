@@ -52,14 +52,15 @@ const ESRI_TILES =
 const ESRI_ATTR = 'Tiles © Esri';
 const TOPO_TILES = 'https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png';
 const TOPO_ATTR = '© OpenTopoMap · SRTM';
-const DARK_TILES = 'https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png';
-const DARK_ATTR = '© OpenStreetMap · CARTO';
 
-const TILE_CONFIG: Record<Exclude<MapLayer, 'none'>, { url: string; attr: string }> = {
+const TILE_CONFIG: Record<
+  Exclude<MapLayer, 'none'>,
+  { url: string; attr: string; className?: string; maxZoom?: number }
+> = {
   street: { url: OSM_TILES, attr: OSM_ATTR },
   satellite: { url: ESRI_TILES, attr: ESRI_ATTR },
-  topo: { url: TOPO_TILES, attr: TOPO_ATTR },
-  dark: { url: DARK_TILES, attr: DARK_ATTR },
+  topo: { url: TOPO_TILES, attr: TOPO_ATTR, maxZoom: 17 },
+  dark: { url: OSM_TILES, attr: OSM_ATTR, className: 'dark-basemap' },
 };
 
 const CLOUD_BASE = 200;
@@ -615,7 +616,11 @@ export function MapPane({
     }
     if (layer !== 'none') {
       const cfg = TILE_CONFIG[layer];
-      tileRef.current = L.tileLayer(cfg.url, { attribution: cfg.attr }).addTo(map);
+      tileRef.current = L.tileLayer(cfg.url, {
+        attribution: cfg.attr,
+        className: cfg.className,
+        ...(cfg.maxZoom ? { maxZoom: cfg.maxZoom } : {}),
+      }).addTo(map);
     }
   }, [snapLayer, isOriginal]);
 
