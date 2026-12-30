@@ -6,6 +6,8 @@ import type { LiveWeatherBrief } from './weatherBrief';
 import { tamilDirection } from './weatherBrief';
 import { destination, haversineDistanceKm } from './weather';
 import { encodeAnimatedGifBytes } from './gifEncoder';
+import type { WindGrid } from './windGrid';
+import { drawStaticWindStreamlines } from './windParticles';
 
 export type MapExportParams = {
   map: L.Map;
@@ -23,6 +25,7 @@ export type MapExportParams = {
   cloudPath: CloudPathInfo | null;
   windOverlay: boolean;
   windFlow: boolean;
+  windGrid?: WindGrid | null;
   surfaceWind: { speedKmh: number; bearing: number } | null;
   steeringWind: { speedKmh: number; bearing: number; level: '700hPa' | '10m' } | null;
   measurePoints: Array<[number, number]>;
@@ -352,6 +355,7 @@ async function renderScene(params: MapExportParams, includeExternalTiles: boolea
     cloudPath,
     windOverlay,
     windFlow,
+    windGrid = null,
     surfaceWind,
     steeringWind,
     measurePoints,
@@ -449,7 +453,9 @@ async function renderScene(params: MapExportParams, includeExternalTiles: boolea
   // 7. Continuous dotted wind flow streamlines
   const primaryWind = steeringWind ?? (surfaceWind ? { ...surfaceWind, level: '10m' as const } : null);
 
-  if (windFlow && primaryWind) {
+  if (windFlow && windGrid) {
+    drawStaticWindStreamlines(ctx, width, height, map, windGrid, Math.abs(windFlowDashOffset) / 28);
+  } else if (windFlow && primaryWind) {
     const isUpper = primaryWind.level === '700hPa';
     const color = isUpper ? '#16a34a' : '#0284c7';
     const toDir = tamilDirection(primaryWind.bearing);

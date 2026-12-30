@@ -8,7 +8,6 @@ import { mapState, type MapLayer } from '../lib/mapState';
 import {
   buildDriftArrow,
   compassBearing,
-  destination,
   fetchAirQuality,
   fetchWeatherForecast,
   formatClockTime,
@@ -32,8 +31,14 @@ import {
   type SatelliteStyle,
 } from '../lib/satellite';
 import { fetchRainRadar, formatRadarTime, RADAR_ATTRIBUTION } from '../lib/radar';
-import { buildLiveWeatherBrief, tamilDirection } from '../lib/weatherBrief';
+import { buildLiveWeatherBrief } from '../lib/weatherBrief';
 import { downloadSatMapGif, downloadSatMapPng, type MapExportParams } from '../lib/mapExport';
+import {
+  fetchWindGrid,
+  sampleWindGrid,
+  windSpeedColor,
+  type WindGrid,
+} from '../lib/windGrid';
 
 function formatDayLabel(isoDate: string, index: number): string {
   if (index === 0) return 'Today';
@@ -92,20 +97,6 @@ function cloudIcon(scale: number, opacity: number) {
     html: `<div class="cloud-sprite" style="transform:scale(${scale.toFixed(3)});opacity:${opacity.toFixed(2)}"></div>`,
     iconSize: [CLOUD_BASE, CLOUD_BASE],
     iconAnchor: [CLOUD_BASE / 2, CLOUD_BASE / 2],
-  });
-}
-
-function windChevronIcon(bearing: number, color: string, size = 18) {
-  return L.divIcon({
-    className: 'wind-chevron-icon',
-    html: `<div style="width:${size}px;height:${size}px;transform:rotate(${Math.round(bearing)}deg);display:grid;place-items:center;">
-      <svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
-        <path d="M5.5 14.5L12 6.5L18.5 14.5" stroke="rgba(255,255,255,0.9)" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>
-        <path d="M5.5 14.5L12 6.5L18.5 14.5" stroke="${color}" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>
-      </svg>
-    </div>`,
-    iconSize: [size, size],
-    iconAnchor: [size / 2, size / 2],
   });
 }
 
@@ -392,6 +383,9 @@ export function MapPane({
   const cloudPathRef = useRef<L.LayerGroup | null>(null);
   const windRef = useRef<L.LayerGroup | null>(null);
   const windFlowRef = useRef<L.LayerGroup | null>(null);
+  const windCanvasRef = useRef<HTMLCanvasElement | null>(null);
+  const windGridRef = useRef<WindGrid | null>(null);
+  const windGridAbortRef = useRef<AbortController | null>(null);
   const measureRef = useRef<L.LayerGroup | null>(null);
   const drawRef = useRef<L.LayerGroup | null>(null);
   const activeStrokeRef = useRef<L.Polyline | null>(null);
@@ -420,7 +414,9 @@ export function MapPane({
   const [satNote, setSatNote] = useState<string | null>(null);
   const [uiNote, setUiNote] = useState<string | null>(null);
   const [windInfoOpen, setWindInfoOpen] = useState(true);
-  const [flowZoom, setFlowZoom] = useState(mapState.zoom);
+  const [flowSeq, setFlowSeq] = useState(0);
+  const [flowGridState, setFlowGridState] = useState<'idle' | 'loading' | 'ready' | 'error'>('idle');
+  const [windGridVersion, setWindGridVersion] = useState(0);
   const [savingImage, setSavingImage] = useState(false);
   const [saveNote, setSaveNote] = useState<string | null>(null);
   const [ctxMenu, setCtxMenu] = useState<{
@@ -682,7 +678,7 @@ export function MapPane({
       const b = map.getBounds();
       const c = map.getCenter();
       const z = map.getZoom();
-      setFlowZoom(z);
+      setFlowSeq((n) => n + 1);
       mapState.syncViewport(c.lat, c.lng, z, [
         [b.getSouth(), b.getWest()],
         [b.getNorth(), b.getEast()],
@@ -1257,148 +1253,144 @@ export function MapPane({
     }
   }, [snapWindOverlay, snapForecast, snapLat, snapLon, snapSelectedHour, isOriginal]);
 
-  // Continuous dotted wind direction streamlines (from -> toward).
+  // Viewport-wide Open-Meteo multi-point wind grid fetcher.
   useEffect(() => {
     const map = mapRef.current;
-    const group = windFlowRef.current;
-    if (!map || !group) return;
-    group.clearLayers();
-    if (isOriginal || !snapWindFlow || !snapForecast) return;
+    if (isOriginal || !snapWindFlow || !map) {
+      windGridAbortRef.current?.abort();
+      if (!snapWindFlow) setFlowGridState('idle');
+      return;
+    }
 
-    const fc = snapForecast;
-    const hour = snapSelectedHour;
-    const upper = getCloudWind(fc, hour);
-    const s10 = fc.hourly.wind_speed_10m[hour] ?? fc.current?.wind_speed_10m ?? 0;
-    const d10From = fc.hourly.wind_direction_10m[hour] ?? fc.current?.wind_direction_10m ?? 0;
-    const b10 = ((d10From + 180) % 360 + 360) % 360;
+    const timer = window.setTimeout(async () => {
+      windGridAbortRef.current?.abort();
+      const controller = new AbortController();
+      windGridAbortRef.current = controller;
+      const b = map.getBounds();
+      const bounds: [[number, number], [number, number]] = [
+        [b.getSouth(), b.getWest()],
+        [b.getNorth(), b.getEast()],
+      ];
+      setFlowGridState('loading');
+      try {
+        const grid = await fetchWindGrid(bounds, '700hPa', controller.signal);
+        if (controller.signal.aborted) return;
+        windGridRef.current = grid;
+        setFlowGridState('ready');
+        setWindGridVersion((v) => v + 1);
+      } catch {
+        if (controller.signal.aborted) return;
+        setFlowGridState('error');
+      }
+    }, 350);
 
-    const primary = upper ?? {
-      speedKmh: s10,
-      bearing: b10,
-      from: d10From,
-      level: '10m' as const,
+    return () => {
+      window.clearTimeout(timer);
     };
-    const isUpper = primary.level === '700hPa';
-    const color = isUpper ? '#16a34a' : '#0284c7';
-    const toDir = tamilDirection(primary.bearing);
-    const fromDir = tamilDirection((primary.bearing + 180) % 360);
+  }, [snapWindFlow, flowSeq, isOriginal]);
 
-    // Scale streamline span to zoom so it looks balanced on both India & city views.
-    const z = Math.max(3, Math.min(13, flowZoom));
-    const halfSpanKm = Math.max(12, Math.min(900, 1200 / Math.pow(2, z - 4)));
-    const laneStepKm = halfSpanKm * 0.28;
-    const perpBearing = (primary.bearing + 90) % 360;
-    const center: [number, number] = [snapLat, snapLon];
+  // Smooth full-viewport animated wind particle streamlines on <canvas>.
+  useEffect(() => {
+    const map = mapRef.current;
+    const canvas = windCanvasRef.current;
+    const host = hostRef.current;
+    const group = windFlowRef.current;
+    if (group) group.clearLayers();
+    if (!canvas || !map || !host) return;
 
-    const lanes = [-2, -1, 0, 1, 2];
-    const samples = 10;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
 
-    lanes.forEach((lane) => {
-      const laneOrigin =
-        lane === 0
-          ? center
-          : destination(center, lane > 0 ? perpBearing : (perpBearing + 180) % 360, Math.abs(lane) * laneStepKm);
-      const startPt = destination(laneOrigin, (primary.bearing + 180) % 360, halfSpanKm);
-      const endPt = destination(laneOrigin, primary.bearing, halfSpanKm);
-      const pts: L.LatLngExpression[] = [];
-      for (let i = 0; i <= samples; i += 1) {
-        const dist = (halfSpanKm * 2 * i) / samples;
-        pts.push(destination(startPt, primary.bearing, dist));
+    if (isOriginal || !snapWindFlow || !windGridRef.current) {
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      return;
+    }
+
+    const grid = windGridRef.current;
+    const syncSize = () => {
+      const w = Math.max(1, Math.round(host.clientWidth));
+      const h = Math.max(1, Math.round(host.clientHeight));
+      if (canvas.width !== w || canvas.height !== h) {
+        canvas.width = w;
+        canvas.height = h;
       }
+      return { w, h };
+    };
+    let { w, h } = syncSize();
 
-      const isCenter = lane === 0;
-      const weight = isCenter ? 3.4 : 2.1;
-      const opacity = isCenter ? 0.96 : 0.62;
-
-      // Subtle white halo for contrast over Satellite & Dark maps.
-      L.polyline(pts, {
-        color: 'rgba(255,255,255,0.68)',
-        weight: weight + 2.4,
-        dashArray: '4 10',
-        lineCap: 'round',
-        pane: 'windFlow',
-        interactive: false,
-      }).addTo(group);
-
-      L.polyline(pts, {
-        color,
-        weight,
-        opacity,
-        dashArray: '4 10',
-        lineCap: 'round',
-        pane: 'windFlow',
-        className: isCenter ? 'wind-flow-line wind-flow-center' : 'wind-flow-line',
-        interactive: isCenter,
-      })
-        .bindTooltip(
-          `<b>காற்று ஓட்டம் (${primary.level})</b><br>${fromDir.ta} (${fromDir.en}) → ${toDir.ta} (${toDir.en})<br>${primary.speedKmh.toFixed(1)} km/h · ${Math.round(primary.bearing)}°`,
-          { sticky: true },
-        )
-        .addTo(group);
-
-      // Directional chevrons along the dotted path pointing FROM -> TO.
-      const chevronFracs = isCenter ? [0.22, 0.5, 0.78] : [0.35, 0.7];
-      chevronFracs.forEach((f) => {
-        const cp = destination(startPt, primary.bearing, halfSpanKm * 2 * f);
-        L.marker(cp, {
-          pane: 'windFlow',
-          interactive: false,
-          icon: windChevronIcon(primary.bearing, color, isCenter ? 20 : 14),
-        }).addTo(group);
-      });
-
-      if (isCenter) {
-        // Start marker ("எங்கிருந்து").
-        L.circleMarker(startPt, {
-          radius: 5.5,
-          color: '#ffffff',
-          weight: 2,
-          fillColor: '#0f172a',
-          fillOpacity: 0.95,
-          pane: 'windFlow',
-          interactive: false,
-        }).addTo(group);
-
-        L.marker(startPt, {
-          pane: 'windFlow',
-          interactive: false,
-          icon: L.divIcon({
-            className: 'wind-flow-chip-icon',
-            html: `<span class="wind-flow-chip from">இங்கிருந்து: ${fromDir.ta} (${fromDir.en})</span>`,
-            iconSize: [0, 0],
-          }),
-        }).addTo(group);
-
-        // End marker ("நோக்கி").
-        L.marker(endPt, {
-          pane: 'windFlow',
-          interactive: false,
-          icon: windArrowIcon(primary.bearing, color, 28),
-        }).addTo(group);
-
-        L.marker(endPt, {
-          pane: 'windFlow',
-          interactive: false,
-          icon: L.divIcon({
-            className: 'wind-flow-chip-icon',
-            html: `<span class="wind-flow-chip to" style="border-color:${color}">நோக்கி: ${toDir.ta} (${toDir.en})</span>`,
-            iconSize: [0, 0],
-          }),
-        }).addTo(group);
-      } else {
-        // Small tail dot on side streamlines so direction is readable everywhere.
-        L.circleMarker(startPt, {
-          radius: 2.8,
-          color: '#ffffff',
-          weight: 1,
-          fillColor: color,
-          fillOpacity: 0.85,
-          pane: 'windFlow',
-          interactive: false,
-        }).addTo(group);
-      }
+    const count = Math.max(220, Math.min(480, Math.round((w * h) / 1700)));
+    type Particle = { x: number; y: number; age: number; maxAge: number };
+    const spawn = (): Particle => ({
+      x: Math.random() * w,
+      y: Math.random() * h,
+      age: 0,
+      maxAge: 36 + Math.floor(Math.random() * 44),
     });
-  }, [snapWindFlow, snapForecast, snapLat, snapLon, snapSelectedHour, flowZoom, isOriginal]);
+    const particles: Particle[] = Array.from({ length: count }, spawn);
+    particles.forEach((p) => {
+      p.age = Math.floor(Math.random() * p.maxAge);
+    });
+
+    let raf = 0;
+    const tick = () => {
+      const sz = syncSize();
+      if (sz.w !== w || sz.h !== h) {
+        w = sz.w;
+        h = sz.h;
+      }
+
+      if (!mapState.paused) {
+        ctx.save();
+        ctx.globalCompositeOperation = 'destination-in';
+        ctx.fillStyle = 'rgba(0, 0, 0, 0.9)';
+        ctx.fillRect(0, 0, w, h);
+        ctx.restore();
+
+        ctx.lineCap = 'round';
+        ctx.lineWidth = 1.65;
+
+        for (let i = 0; i < particles.length; i += 1) {
+          const p = particles[i];
+          const ll = map.containerPointToLatLng(L.point(p.x, p.y));
+          const vec = sampleWindGrid(grid, ll.lat, ll.lng);
+          if (!vec || p.age >= p.maxAge || p.x < -4 || p.y < -4 || p.x > w + 4 || p.y > h + 4) {
+            particles[i] = spawn();
+            continue;
+          }
+
+          const mag = Math.max(0.5, vec.speedKmh);
+          const step = Math.min(4.8, 0.75 + mag * 0.065);
+          const nx = p.x + (vec.u / mag) * step;
+          const ny = p.y - (vec.v / mag) * step;
+
+          ctx.beginPath();
+          ctx.moveTo(p.x, p.y);
+          ctx.lineTo(nx, ny);
+          ctx.strokeStyle = windSpeedColor(vec.speedKmh);
+          ctx.globalAlpha = 0.85;
+          ctx.stroke();
+
+          p.x = nx;
+          p.y = ny;
+          p.age += 1;
+        }
+      }
+
+      raf = window.requestAnimationFrame(tick);
+    };
+
+    const clearOnMove = () => {
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+    };
+    map.on('movestart zoomstart', clearOnMove);
+    raf = window.requestAnimationFrame(tick);
+
+    return () => {
+      window.cancelAnimationFrame(raf);
+      map.off('movestart zoomstart', clearOnMove);
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+    };
+  }, [snapWindFlow, windGridVersion, isOriginal]);
 
   // Measure distance tool overlay.
   useEffect(() => {
@@ -1814,6 +1806,7 @@ export function MapPane({
       cloudPath: mapState.cloudPath,
       windOverlay: mapState.windOverlay,
       windFlow: mapState.windFlow,
+      windGrid: windGridRef.current,
       surfaceWind,
       steeringWind: steering
         ? { speedKmh: steering.speedKmh, bearing: steering.bearing, level: steering.level }
@@ -2071,7 +2064,16 @@ export function MapPane({
           </button>
         </div>
       )}
-      <div className="map-canvas" ref={hostRef} onContextMenu={handleMapContextMenu} />
+      <div className="map-canvas-wrap">
+        <div className="map-canvas" ref={hostRef} onContextMenu={handleMapContextMenu} />
+        {!isOriginal && <canvas className="sat-wind-canvas" ref={windCanvasRef} aria-hidden="true" />}
+      </div>
+      {!isOriginal && snapWindFlow && flowGridState === 'loading' && (
+        <div className="sat-flow-status">உலகக் காற்று grid ஏற்றுகிறது…</div>
+      )}
+      {!isOriginal && snapWindFlow && flowGridState === 'error' && (
+        <div className="sat-flow-status error">காற்று grid கிடைக்கவில்லை</div>
+      )}
 
       {!isOriginal && snapPaused && (
         <div className="sat-paused-badge" aria-live="polite">
