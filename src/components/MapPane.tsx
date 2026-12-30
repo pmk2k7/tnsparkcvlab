@@ -8,6 +8,7 @@ import { mapState, type MapLayer } from '../lib/mapState';
 import {
   buildDriftArrow,
   compassBearing,
+  destination,
   fetchAirQuality,
   fetchWeatherForecast,
   formatClockTime,
@@ -31,7 +32,8 @@ import {
   type SatelliteStyle,
 } from '../lib/satellite';
 import { fetchRainRadar, formatRadarTime, RADAR_ATTRIBUTION } from '../lib/radar';
-import { buildLiveWeatherBrief } from '../lib/weatherBrief';
+import { buildLiveWeatherBrief, tamilDirection } from '../lib/weatherBrief';
+import { downloadSatMapPng } from '../lib/mapExport';
 
 function formatDayLabel(isoDate: string, index: number): string {
   if (index === 0) return 'Today';
@@ -90,6 +92,20 @@ function cloudIcon(scale: number, opacity: number) {
     html: `<div class="cloud-sprite" style="transform:scale(${scale.toFixed(3)});opacity:${opacity.toFixed(2)}"></div>`,
     iconSize: [CLOUD_BASE, CLOUD_BASE],
     iconAnchor: [CLOUD_BASE / 2, CLOUD_BASE / 2],
+  });
+}
+
+function windChevronIcon(bearing: number, color: string, size = 18) {
+  return L.divIcon({
+    className: 'wind-chevron-icon',
+    html: `<div style="width:${size}px;height:${size}px;transform:rotate(${Math.round(bearing)}deg);display:grid;place-items:center;">
+      <svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+        <path d="M5.5 14.5L12 6.5L18.5 14.5" stroke="rgba(255,255,255,0.9)" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>
+        <path d="M5.5 14.5L12 6.5L18.5 14.5" stroke="${color}" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>
+      </svg>
+    </div>`,
+    iconSize: [size, size],
+    iconAnchor: [size / 2, size / 2],
   });
 }
 
@@ -341,6 +357,8 @@ export function MapPane({
   const snapForecast = mapState.forecast;
   const snapSelectedHour = mapState.selectedHour;
   const snapWindOverlay = mapState.windOverlay;
+  const snapWindFlow = mapState.windFlow;
+  const snapPaused = mapState.paused;
   const snapMeasurePoints = mapState.measurePoints;
   const snapDrawMode = mapState.drawMode;
   const snapDrawColor = mapState.drawColor;
@@ -373,6 +391,7 @@ export function MapPane({
   const animRef = useRef<L.LayerGroup | null>(null);
   const cloudPathRef = useRef<L.LayerGroup | null>(null);
   const windRef = useRef<L.LayerGroup | null>(null);
+  const windFlowRef = useRef<L.LayerGroup | null>(null);
   const measureRef = useRef<L.LayerGroup | null>(null);
   const drawRef = useRef<L.LayerGroup | null>(null);
   const activeStrokeRef = useRef<L.Polyline | null>(null);
@@ -401,6 +420,15 @@ export function MapPane({
   const [satNote, setSatNote] = useState<string | null>(null);
   const [uiNote, setUiNote] = useState<string | null>(null);
   const [windInfoOpen, setWindInfoOpen] = useState(true);
+  const [flowZoom, setFlowZoom] = useState(mapState.zoom);
+  const [savingImage, setSavingImage] = useState(false);
+  const [saveNote, setSaveNote] = useState<string | null>(null);
+  const [ctxMenu, setCtxMenu] = useState<{
+    x: number;
+    y: number;
+    lat: number;
+    lon: number;
+  } | null>(null);
   const [pinSummaries, setPinSummaries] = useState<Record<string, PinWeatherSummary>>({});
 
   const loadForecastFor = useCallback(
@@ -528,6 +556,18 @@ export function MapPane({
     }
   }, [loadForecastFor]);
 
+  const handleToggleWindFlow = useCallback(() => {
+    const next = !mapState.windFlow;
+    mapState.setWindFlow(next);
+    if (next && !mapState.forecast && mapState.weatherStatus !== 'loading') {
+      void loadForecastFor(
+        mapState.lat,
+        mapState.lon,
+        mapState.locationName ?? `${mapState.lat.toFixed(2)}°N, ${mapState.lon.toFixed(2)}°E`,
+      );
+    }
+  }, [loadForecastFor]);
+
   useEffect(() => {
     if (isOriginal) return;
     const trimmed = query.trim();
@@ -616,6 +656,9 @@ export function MapPane({
     map.createPane('cloudPath');
     const cloudPathPane = map.getPane('cloudPath');
     if (cloudPathPane) cloudPathPane.style.zIndex = '420';
+    map.createPane('windFlow');
+    const windFlowPane = map.getPane('windFlow');
+    if (windFlowPane) windFlowPane.style.zIndex = '425';
     map.createPane('windVectors');
     const windPane = map.getPane('windVectors');
     if (windPane) windPane.style.zIndex = '430';
@@ -630,6 +673,7 @@ export function MapPane({
     coverRef.current = L.layerGroup().addTo(map);
     animRef.current = L.layerGroup().addTo(map);
     cloudPathRef.current = L.layerGroup().addTo(map);
+    windFlowRef.current = L.layerGroup().addTo(map);
     windRef.current = L.layerGroup().addTo(map);
     measureRef.current = L.layerGroup().addTo(map);
     drawRef.current = L.layerGroup().addTo(map);
@@ -637,13 +681,16 @@ export function MapPane({
     const syncBounds = () => {
       const b = map.getBounds();
       const c = map.getCenter();
-      mapState.syncViewport(c.lat, c.lng, map.getZoom(), [
+      const z = map.getZoom();
+      setFlowZoom(z);
+      mapState.syncViewport(c.lat, c.lng, z, [
         [b.getSouth(), b.getWest()],
         [b.getNorth(), b.getEast()],
       ]);
     };
     const onMapClick = (event: L.LeafletMouseEvent) => {
-      if (isOriginal || mapState.drawMode) return;
+      setCtxMenu(null);
+      if (isOriginal || mapState.drawMode || mapState.paused) return;
       const { lat, lng } = event.latlng;
       if (mapState.measureMode) {
         mapState.addMeasurePoint(lat, lng);
@@ -673,6 +720,7 @@ export function MapPane({
       coverRef.current = null;
       animRef.current = null;
       cloudPathRef.current = null;
+      windFlowRef.current = null;
       windRef.current = null;
       measureRef.current = null;
       drawRef.current = null;
@@ -753,6 +801,7 @@ export function MapPane({
       tileRef.current = L.tileLayer(cfg.url, {
         attribution: cfg.attr,
         className: cfg.className,
+        crossOrigin: 'anonymous',
         ...(cfg.maxZoom ? { maxZoom: cfg.maxZoom } : {}),
       }).addTo(map);
     }
@@ -840,6 +889,7 @@ export function MapPane({
         opacity,
         maxNativeZoom: 7,
         maxZoom: 19,
+        crossOrigin: 'anonymous',
         attribution: RADAR_ATTRIBUTION,
       }).addTo(map);
     }
@@ -1207,6 +1257,149 @@ export function MapPane({
     }
   }, [snapWindOverlay, snapForecast, snapLat, snapLon, snapSelectedHour, isOriginal]);
 
+  // Continuous dotted wind direction streamlines (from -> toward).
+  useEffect(() => {
+    const map = mapRef.current;
+    const group = windFlowRef.current;
+    if (!map || !group) return;
+    group.clearLayers();
+    if (isOriginal || !snapWindFlow || !snapForecast) return;
+
+    const fc = snapForecast;
+    const hour = snapSelectedHour;
+    const upper = getCloudWind(fc, hour);
+    const s10 = fc.hourly.wind_speed_10m[hour] ?? fc.current?.wind_speed_10m ?? 0;
+    const d10From = fc.hourly.wind_direction_10m[hour] ?? fc.current?.wind_direction_10m ?? 0;
+    const b10 = ((d10From + 180) % 360 + 360) % 360;
+
+    const primary = upper ?? {
+      speedKmh: s10,
+      bearing: b10,
+      from: d10From,
+      level: '10m' as const,
+    };
+    const isUpper = primary.level === '700hPa';
+    const color = isUpper ? '#16a34a' : '#0284c7';
+    const toDir = tamilDirection(primary.bearing);
+    const fromDir = tamilDirection((primary.bearing + 180) % 360);
+
+    // Scale streamline span to zoom so it looks balanced on both India & city views.
+    const z = Math.max(3, Math.min(13, flowZoom));
+    const halfSpanKm = Math.max(12, Math.min(900, 1200 / Math.pow(2, z - 4)));
+    const laneStepKm = halfSpanKm * 0.28;
+    const perpBearing = (primary.bearing + 90) % 360;
+    const center: [number, number] = [snapLat, snapLon];
+
+    const lanes = [-2, -1, 0, 1, 2];
+    const samples = 10;
+
+    lanes.forEach((lane) => {
+      const laneOrigin =
+        lane === 0
+          ? center
+          : destination(center, lane > 0 ? perpBearing : (perpBearing + 180) % 360, Math.abs(lane) * laneStepKm);
+      const startPt = destination(laneOrigin, (primary.bearing + 180) % 360, halfSpanKm);
+      const endPt = destination(laneOrigin, primary.bearing, halfSpanKm);
+      const pts: L.LatLngExpression[] = [];
+      for (let i = 0; i <= samples; i += 1) {
+        const dist = (halfSpanKm * 2 * i) / samples;
+        pts.push(destination(startPt, primary.bearing, dist));
+      }
+
+      const isCenter = lane === 0;
+      const weight = isCenter ? 3.4 : 2.1;
+      const opacity = isCenter ? 0.96 : 0.62;
+
+      // Subtle white halo for contrast over Satellite & Dark maps.
+      L.polyline(pts, {
+        color: 'rgba(255,255,255,0.68)',
+        weight: weight + 2.4,
+        dashArray: '4 10',
+        lineCap: 'round',
+        pane: 'windFlow',
+        interactive: false,
+      }).addTo(group);
+
+      L.polyline(pts, {
+        color,
+        weight,
+        opacity,
+        dashArray: '4 10',
+        lineCap: 'round',
+        pane: 'windFlow',
+        className: isCenter ? 'wind-flow-line wind-flow-center' : 'wind-flow-line',
+        interactive: isCenter,
+      })
+        .bindTooltip(
+          `<b>காற்று ஓட்டம் (${primary.level})</b><br>${fromDir.ta} (${fromDir.en}) → ${toDir.ta} (${toDir.en})<br>${primary.speedKmh.toFixed(1)} km/h · ${Math.round(primary.bearing)}°`,
+          { sticky: true },
+        )
+        .addTo(group);
+
+      // Directional chevrons along the dotted path pointing FROM -> TO.
+      const chevronFracs = isCenter ? [0.22, 0.5, 0.78] : [0.35, 0.7];
+      chevronFracs.forEach((f) => {
+        const cp = destination(startPt, primary.bearing, halfSpanKm * 2 * f);
+        L.marker(cp, {
+          pane: 'windFlow',
+          interactive: false,
+          icon: windChevronIcon(primary.bearing, color, isCenter ? 20 : 14),
+        }).addTo(group);
+      });
+
+      if (isCenter) {
+        // Start marker ("எங்கிருந்து").
+        L.circleMarker(startPt, {
+          radius: 5.5,
+          color: '#ffffff',
+          weight: 2,
+          fillColor: '#0f172a',
+          fillOpacity: 0.95,
+          pane: 'windFlow',
+          interactive: false,
+        }).addTo(group);
+
+        L.marker(startPt, {
+          pane: 'windFlow',
+          interactive: false,
+          icon: L.divIcon({
+            className: 'wind-flow-chip-icon',
+            html: `<span class="wind-flow-chip from">இங்கிருந்து: ${fromDir.ta} (${fromDir.en})</span>`,
+            iconSize: [0, 0],
+          }),
+        }).addTo(group);
+
+        // End marker ("நோக்கி").
+        L.marker(endPt, {
+          pane: 'windFlow',
+          interactive: false,
+          icon: windArrowIcon(primary.bearing, color, 28),
+        }).addTo(group);
+
+        L.marker(endPt, {
+          pane: 'windFlow',
+          interactive: false,
+          icon: L.divIcon({
+            className: 'wind-flow-chip-icon',
+            html: `<span class="wind-flow-chip to" style="border-color:${color}">நோக்கி: ${toDir.ta} (${toDir.en})</span>`,
+            iconSize: [0, 0],
+          }),
+        }).addTo(group);
+      } else {
+        // Small tail dot on side streamlines so direction is readable everywhere.
+        L.circleMarker(startPt, {
+          radius: 2.8,
+          color: '#ffffff',
+          weight: 1,
+          fillColor: color,
+          fillOpacity: 0.85,
+          pane: 'windFlow',
+          interactive: false,
+        }).addTo(group);
+      }
+    });
+  }, [snapWindFlow, snapForecast, snapLat, snapLon, snapSelectedHour, flowZoom, isOriginal]);
+
   // Measure distance tool overlay.
   useEffect(() => {
     const map = mapRef.current;
@@ -1285,8 +1478,10 @@ export function MapPane({
     if (!map || !host || isOriginal) return;
 
     if (!snapDrawMode) {
-      map.dragging.enable();
-      map.doubleClickZoom.enable();
+      if (!snapPaused) {
+        map.dragging.enable();
+        map.doubleClickZoom.enable();
+      }
       return;
     }
 
@@ -1363,10 +1558,50 @@ export function MapPane({
       host.removeEventListener('pointerup', onPointerUp);
       host.removeEventListener('pointercancel', onPointerUp);
       cleanupTemp();
-      map.dragging.enable();
-      map.doubleClickZoom.enable();
+      if (!mapState.paused) {
+        map.dragging.enable();
+        map.doubleClickZoom.enable();
+      }
     };
-  }, [snapDrawMode, isOriginal]);
+  }, [snapDrawMode, snapPaused, isOriginal]);
+
+  // Freeze / Resume map camera interactions.
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || isOriginal) return;
+    if (snapPaused) {
+      map.dragging.disable();
+      map.scrollWheelZoom.disable();
+      map.doubleClickZoom.disable();
+      map.touchZoom.disable();
+      map.boxZoom.disable();
+      map.keyboard.disable();
+    } else {
+      if (!mapState.drawMode) {
+        map.dragging.enable();
+        map.doubleClickZoom.enable();
+      }
+      map.scrollWheelZoom.enable();
+      map.touchZoom.enable();
+      map.boxZoom.enable();
+      map.keyboard.enable();
+    }
+  }, [snapPaused, isOriginal]);
+
+  // Close right-click menu on Escape or outside click.
+  useEffect(() => {
+    if (!ctxMenu) return;
+    const onKey = (ev: KeyboardEvent) => {
+      if (ev.key === 'Escape') setCtxMenu(null);
+    };
+    const onDocClick = () => setCtxMenu(null);
+    window.addEventListener('keydown', onKey);
+    window.addEventListener('click', onDocClick);
+    return () => {
+      window.removeEventListener('keydown', onKey);
+      window.removeEventListener('click', onDocClick);
+    };
+  }, [ctxMenu]);
 
   // Real Himawari-9 satellite cloud overlay.
   useEffect(() => {
@@ -1506,6 +1741,98 @@ export function MapPane({
       }
     } else {
       setShowForecast(false);
+    }
+  };
+
+  const handleMapContextMenu = (ev: React.MouseEvent<HTMLDivElement>) => {
+    if (isOriginal) return;
+    const map = mapRef.current;
+    const host = hostRef.current;
+    if (!map || !host) return;
+    ev.preventDefault();
+    const rect = host.getBoundingClientRect();
+    const relX = ev.clientX - rect.left;
+    const relY = ev.clientY - rect.top;
+    const ll = map.containerPointToLatLng(L.point(relX, relY));
+    const paneRect = host.parentElement?.getBoundingClientRect() ?? rect;
+    const menuW = 240;
+    const menuH = 210;
+    const x = Math.max(8, Math.min(paneRect.width - menuW - 8, ev.clientX - paneRect.left));
+    const y = Math.max(8, Math.min(paneRect.height - menuH - 8, ev.clientY - paneRect.top));
+    setCtxMenu({ x, y, lat: ll.lat, lon: ll.lng });
+  };
+
+  const handleDownloadSnapshot = async () => {
+    const map = mapRef.current;
+    const host = hostRef.current;
+    if (!map || !host || savingImage) return;
+    setCtxMenu(null);
+    setSavingImage(true);
+    setSaveNote('படம் உருவாக்கப்படுகிறது…');
+    try {
+      const fc = mapState.forecast;
+      const hr = mapState.selectedHour;
+      const s10 = fc
+        ? (fc.hourly.wind_speed_10m[hr] ?? fc.current?.wind_speed_10m ?? NaN)
+        : NaN;
+      const d10From = fc
+        ? (fc.hourly.wind_direction_10m[hr] ?? fc.current?.wind_direction_10m ?? NaN)
+        : NaN;
+      const surfaceWind =
+        Number.isFinite(s10) && Number.isFinite(d10From)
+          ? { speedKmh: s10, bearing: ((d10From + 180) % 360 + 360) % 360 }
+          : null;
+      const steering = fc ? getCloudWind(fc, hr) : null;
+      const activeSat = mapState.satelliteClouds;
+      const activeSatFrame = activeSat?.frames[Math.min(activeSat.frames.length - 1, Math.max(0, mapState.satelliteFrame))];
+      const locationLabel =
+        mapState.locationName ?? `${mapState.lat.toFixed(2)}°N, ${mapState.lon.toFixed(2)}°E`;
+      const showBrief = Boolean(mapState.windOverlay || mapState.windFlow || activeSat);
+      const brief = showBrief
+        ? buildLiveWeatherBrief({
+            lat: mapState.lat,
+            lon: mapState.lon,
+            locationName: mapState.locationName,
+            forecast: fc,
+            hour: hr,
+            satelliteMetrics: activeSatFrame?.metrics ?? null,
+            satelliteTimeLabel: activeSatFrame ? formatSatelliteTime(activeSatFrame.time) : null,
+            cloudPath: mapState.cloudPath,
+          })
+        : null;
+
+      await downloadSatMapPng({
+        map,
+        hostEl: host,
+        layer: mapState.layer,
+        targetLat: mapState.lat,
+        targetLon: mapState.lon,
+        locationLabel,
+        satSet: activeSat,
+        satFrameIndex: mapState.satelliteFrame,
+        satOpacity: mapState.satelliteOpacity,
+        cloudDataUrl: mapState.cloudDataUrl,
+        cloudBounds: mapState.cloudBounds,
+        cloudOpacity: mapState.opacity,
+        cloudPath: mapState.cloudPath,
+        windOverlay: mapState.windOverlay,
+        windFlow: mapState.windFlow,
+        surfaceWind,
+        steeringWind: steering
+          ? { speedKmh: steering.speedKmh, bearing: steering.bearing, level: steering.level }
+          : null,
+        measurePoints: mapState.measurePoints,
+        drawings: mapState.drawings,
+        brief,
+        showBrief,
+      });
+      setSaveNote('✓ படம் சேமிக்கப்பட்டது');
+      window.setTimeout(() => setSaveNote(null), 2600);
+    } catch (error) {
+      setSaveNote(`பிழை: ${error instanceof Error ? error.message : 'Download failed'}`);
+      window.setTimeout(() => setSaveNote(null), 3200);
+    } finally {
+      setSavingImage(false);
     }
   };
 
@@ -1671,6 +1998,15 @@ export function MapPane({
           </button>
           <button
             type="button"
+            className={`sat-btn ${snapWindFlow ? 'active sat-active-emerald' : ''}`}
+            onClick={handleToggleWindFlow}
+            aria-pressed={snapWindFlow}
+            title="Show continuous dotted wind direction flow (from → to)"
+          >
+            Flow
+          </button>
+          <button
+            type="button"
             className={`sat-btn ${mapState.measureMode ? 'active sat-active-amber' : ''}`}
             onClick={() => mapState.setMeasureMode(!mapState.measureMode)}
             aria-pressed={mapState.measureMode}
@@ -1703,7 +2039,93 @@ export function MapPane({
           </button>
         </div>
       )}
-      <div className="map-canvas" ref={hostRef} />
+      <div className="map-canvas" ref={hostRef} onContextMenu={handleMapContextMenu} />
+
+      {!isOriginal && snapPaused && (
+        <div className="sat-paused-badge" aria-live="polite">
+          <span>⏸ மேப் நிறுத்தப்பட்டுள்ளது (Right-click → PNG சேமிக்க)</span>
+          <button type="button" onClick={() => mapState.setPaused(false)}>
+            ▶ இயக்கு
+          </button>
+        </div>
+      )}
+
+      {!isOriginal && saveNote && (
+        <div className="sat-save-toast" aria-live="polite">
+          {saveNote}
+        </div>
+      )}
+
+      {!isOriginal && ctxMenu && (
+        <div
+          className="sat-ctx-menu"
+          role="menu"
+          style={{ left: ctxMenu.x, top: ctxMenu.y }}
+          onClick={(e) => e.stopPropagation()}
+        >
+          <button
+            type="button"
+            role="menuitem"
+            onClick={() => {
+              mapState.setPaused(!mapState.paused);
+              setCtxMenu(null);
+            }}
+          >
+            <span>{mapState.paused ? '▶' : '⏸'}</span>
+            <span>{mapState.paused ? 'மேப்பை இயக்கு (Resume)' : 'மேப்பை நிறுத்து (Freeze)'}</span>
+          </button>
+          <button
+            type="button"
+            role="menuitem"
+            disabled={savingImage}
+            onClick={() => void handleDownloadSnapshot()}
+          >
+            <span>💾</span>
+            <span>{savingImage ? 'சேமிக்கிறது…' : 'படமாக சேமி (Download PNG)'}</span>
+          </button>
+          <div className="sat-ctx-sep" />
+          <button
+            type="button"
+            role="menuitem"
+            onClick={() => {
+              mapState.setDrawMode(!mapState.drawMode);
+              setCtxMenu(null);
+            }}
+          >
+            <span>✏️</span>
+            <span>{mapState.drawMode ? 'வரைதலை முடி (Done Draw)' : 'வரைதல் பென்சில் (Draw)'}</span>
+          </button>
+          <button
+            type="button"
+            role="menuitem"
+            onClick={() => {
+              const label = `${ctxMenu.lat.toFixed(2)}°N, ${ctxMenu.lon.toFixed(2)}°E`;
+              setCtxMenu(null);
+              void loadForecastFor(ctxMenu.lat, ctxMenu.lon, label);
+            }}
+          >
+            <span>📍</span>
+            <span>இந்த இடத்தின் வானிலை</span>
+          </button>
+          {snapDrawings.length > 0 && (
+            <>
+              <div className="sat-ctx-sep" />
+              <button
+                type="button"
+                role="menuitem"
+                className="danger"
+                onClick={() => {
+                  mapState.clearDrawings();
+                  setCtxMenu(null);
+                }}
+              >
+                <span>🗑</span>
+                <span>வரைபடக் கோடுகளை அழி</span>
+              </button>
+            </>
+          )}
+        </div>
+      )}
 
       {!isOriginal && snapDrawMode && (
         <div className="sat-draw-bar" aria-label="Pencil drawing tools">
@@ -1777,7 +2199,7 @@ export function MapPane({
         </div>
       )}
 
-      {!isOriginal && (mapState.windOverlay || satSet) && (() => {
+      {!isOriginal && (mapState.windOverlay || snapWindFlow || satSet) && (() => {
         const brief = buildLiveWeatherBrief({
           lat: mapState.lat,
           lon: mapState.lon,
@@ -1908,7 +2330,7 @@ export function MapPane({
       {!isOriginal && (
         <CompassRose
           windBearing={
-            mapState.windOverlay && forecast
+            (mapState.windOverlay || snapWindFlow) && forecast
               ? (getCloudWind(forecast, mapState.selectedHour)?.bearing ?? null)
               : null
           }

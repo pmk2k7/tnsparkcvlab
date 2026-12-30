@@ -118,6 +118,8 @@ class MapState {
   private radarRun = 0;
 
   windOverlay = false;
+  windFlow = false;
+  paused = false;
   measureMode = false;
   measurePoints: Array<[number, number]> = [];
   drawMode = false;
@@ -453,6 +455,22 @@ class MapState {
   setWindOverlay(enabled: boolean) {
     if (this.windOverlay === enabled) return;
     this.windOverlay = enabled;
+    this.emit();
+  }
+
+  setWindFlow(enabled: boolean) {
+    if (this.windFlow === enabled) return;
+    this.windFlow = enabled;
+    this.emit();
+  }
+
+  setPaused(enabled: boolean) {
+    if (this.paused === enabled) return;
+    this.paused = enabled;
+    if (enabled) {
+      this.satelliteAnimation = null;
+      this.radarAnimation = null;
+    }
     this.emit();
   }
 

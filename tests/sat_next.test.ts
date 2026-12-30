@@ -86,4 +86,32 @@ describe('SAT next-level helpers', () => {
     mapState.setDrawMode(false);
     mapState.setDrawColor('#ef4444');
   });
+
+  it('toggles windFlow independently from windOverlay', () => {
+    mapState.setWindOverlay(false);
+    mapState.setWindFlow(false);
+    mapState.setWindFlow(true);
+    expect(mapState.windFlow).toBe(true);
+    expect(mapState.windOverlay).toBe(false);
+    mapState.setWindOverlay(true);
+    expect(mapState.windFlow).toBe(true);
+    expect(mapState.windOverlay).toBe(true);
+    mapState.setWindFlow(false);
+    mapState.setWindOverlay(false);
+  });
+
+  it('pauses map and stops active satellite/radar animations', () => {
+    mapState.startSatelliteAnimation(500);
+    mapState.startRadarAnimation(500);
+    expect(mapState.satelliteAnimation).not.toBeNull();
+    expect(mapState.radarAnimation).not.toBeNull();
+
+    mapState.setPaused(true);
+    expect(mapState.paused).toBe(true);
+    expect(mapState.satelliteAnimation).toBeNull();
+    expect(mapState.radarAnimation).toBeNull();
+
+    mapState.setPaused(false);
+    expect(mapState.paused).toBe(false);
+  });
 });
