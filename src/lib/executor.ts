@@ -1,7 +1,15 @@
 import * as Blockly from 'blockly';
 import { stage } from './stage';
 import { mapState, type MapBounds, type MapLayer } from './mapState';
-import { destination, fetchWeatherForecast, getCloudWind, getWeatherValue } from './weather';
+import {
+  destination,
+  fetchAirQuality,
+  fetchWeatherForecast,
+  getCloudWind,
+  getWeatherValue,
+  INDIA_BOUNDS,
+} from './weather';
+import { fetchRainRadar } from './radar';
 import {
   bearingLabel,
   destinationPoint,
@@ -417,7 +425,11 @@ export class Runner {
       this.hooks.log('Fetching live satellite clouds…', 'info');
       try {
         const bounds = await this.currentMapBounds();
-        const set = await fetchSatelliteClouds(bounds, { hours: 0, stepMinutes: 30 }, this.signal);
+        const set = await fetchSatelliteClouds(
+          bounds,
+          { hours: 0, stepMinutes: 30, style: mapState.satelliteStyle },
+          this.signal,
+        );
         const latest = set.frames[set.frames.length - 1];
         mapState.clearSatelliteAnimation();
         mapState.setSatelliteClouds(set);
@@ -443,7 +455,11 @@ export class Runner {
     this.hooks.log(`Fetching ${hours} h of real satellite frames (every ${step} min)…`, 'info');
     try {
       const bounds = await this.currentMapBounds();
-      const set = await fetchSatelliteClouds(bounds, { hours, stepMinutes: step }, this.signal);
+      const set = await fetchSatelliteClouds(
+        bounds,
+        { hours, stepMinutes: step, style: mapState.satelliteStyle },
+        this.signal,
+      );
       mapState.clearSatelliteAnimation();
       mapState.setSatelliteClouds(set, 0);
       const first = set.frames[0];
@@ -1050,6 +1066,7 @@ export class Runner {
           mapState.forecast,
           String(block.getFieldValue('METRIC') ?? 'cloud_cover'),
           this.numberField(block, 'HOUR', 0),
+          mapState.airQuality,
         );
       default:
         return null;
@@ -1972,16 +1989,64 @@ export class Runner {
         this.hooks.log('Cloud layer added to map', 'ok');
         break;
       }
+      case 'sat_map_fit_india': {
+        mapState.activate();
+        mapState.requestFitBounds(INDIA_BOUNDS);
+        this.hooks.log('Map zoomed to India', 'info');
+        break;
+      }
+      case 'sat_radar': {
+        mapState.activate();
+        const action = String(block.getFieldValue('ACTION') ?? 'show');
+        if (action === 'clear') {
+          mapState.clearRadar();
+          this.hooks.log('Rain radar cleared', 'info');
+          break;
+        }
+        mapState.setRadarStatus('loading');
+        this.hooks.log('Fetching live rain radar…', 'info');
+        try {
+          const data = await fetchRainRadar(this.signal);
+          mapState.setRadarData(data, action === 'animate' ? 0 : data.frames.length - 1);
+          if (action === 'animate' && data.frames.length >= 2) {
+            mapState.startRadarAnimation(550);
+          } else {
+            mapState.clearRadarAnimation();
+          }
+          this.hooks.log(`Rain radar ready: ${data.frames.length} frames`, 'ok');
+        } catch (error) {
+          if (error instanceof StopSignal) throw error;
+          if (error instanceof Error && error.name === 'AbortError') throw new StopSignal();
+          const message = `Radar: ${error instanceof Error ? error.message : String(error)}`;
+          mapState.setRadarStatus('error', message);
+          this.hooks.log(message, 'error');
+        }
+        break;
+      }
+      case 'sat_wind_overlay': {
+        mapState.activate();
+        const show = String(block.getFieldValue('ACTION') ?? 'show') === 'show';
+        mapState.setWindOverlay(show);
+        this.hooks.log(show ? 'Wind arrows shown' : 'Wind arrows hidden', 'info');
+        break;
+      }
       case 'sat_weather_fetch': {
         mapState.activate();
         mapState.setWeatherStatus('loading');
-        this.hooks.log('Fetching 72-hour weather from Open-Meteo…', 'info');
+        mapState.setAqiStatus('loading');
+        this.hooks.log('Fetching 7-day weather & AQI from Open-Meteo…', 'info');
         try {
+          const aqiPromise = fetchAirQuality(mapState.lat, mapState.lon, this.signal).catch(
+            () => null,
+          );
           const forecast = await fetchWeatherForecast(mapState.lat, mapState.lon, this.signal);
           mapState.setForecast(forecast);
+          const aqi = await aqiPromise;
+          mapState.setAirQuality(aqi);
           const hours = forecast.hourly.time.length;
+          const aqiNote = aqi && Number.isFinite(aqi.us_aqi) ? ` · AQI ${Math.round(aqi.us_aqi)}` : '';
           this.hooks.log(
-            `Weather ready: ${hours} hourly values at ${forecast.lat.toFixed(4)}, ${forecast.lon.toFixed(4)}`,
+            `Weather ready: ${hours} hourly values${aqiNote} at ${forecast.lat.toFixed(4)}, ${forecast.lon.toFixed(4)}`,
             'ok',
           );
         } catch (error) {
@@ -1991,6 +2056,7 @@ export class Runner {
           }
           const message = `Weather: ${error instanceof Error ? error.message : String(error)}`;
           mapState.setWeatherStatus('error', message);
+          mapState.setAqiStatus('error');
           this.hooks.log(message, 'error');
         }
         break;

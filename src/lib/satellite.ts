@@ -11,6 +11,8 @@
 
 export type GeoBounds = [[number, number], [number, number]];
 
+export type SatelliteStyle = 'cloud' | 'storm' | 'ir';
+
 export type CloudFrameMetrics = {
   /** Centroid in lat/lon, alpha-weighted. */
   centroid: [number, number] | null;
@@ -19,6 +21,10 @@ export type CloudFrameMetrics = {
   heightKm: number;
   /** Fraction of frame area covered by cloud pixels (0-100). */
   coverage: number;
+  /** Fraction of frame covered by deep convective storm tops (0-100). */
+  stormCorePct: number;
+  /** Peak cloud intensity score (0-100). */
+  maxIntensity: number;
 };
 
 export type SatelliteFrame = {
@@ -229,10 +235,86 @@ function blurAlpha(source: Uint8ClampedArray, width: number, height: number) {
   return output;
 }
 
+/** Map IR intensity (0..1) to an RGB colour for the chosen satellite style. */
+export function colorizeCloudPixel(
+  intensity: number,
+  style: SatelliteStyle,
+): [number, number, number] {
+  const t = clamp(intensity, 0, 1);
+  if (style === 'cloud') {
+    return [236, 243, 255];
+  }
+  if (style === 'ir') {
+    // High-contrast thermal ramp: slate blue -> ice white -> violet/magenta peak.
+    if (t < 0.55) {
+      const k = t / 0.55;
+      return [
+        Math.round(148 + k * (248 - 148)),
+        Math.round(163 + k * (250 - 163)),
+        Math.round(184 + k * (252 - 184)),
+      ];
+    }
+    if (t < 0.8) {
+      const k = (t - 0.55) / 0.25;
+      return [
+        Math.round(248 - k * (248 - 192)),
+        Math.round(250 - k * (250 - 132)),
+        Math.round(252 - k * (252 - 252)),
+      ];
+    }
+    const k = (t - 0.8) / 0.2;
+    return [
+      Math.round(192 + k * (225 - 192)),
+      Math.round(132 - k * (132 - 29)),
+      Math.round(252 - k * (252 - 72)),
+    ];
+  }
+  // 'storm': IMD-style convective cold-top enhancement.
+  if (t < 0.35) {
+    const k = t / 0.35;
+    return [
+      Math.round(219 - k * (219 - 56)),
+      Math.round(234 - k * (234 - 189)),
+      Math.round(254 - k * (254 - 248)),
+    ];
+  }
+  if (t < 0.55) {
+    const k = (t - 0.35) / 0.2;
+    return [
+      Math.round(56 + k * (34 - 56)),
+      Math.round(189 + k * (197 - 189)),
+      Math.round(248 - k * (248 - 94)),
+    ];
+  }
+  if (t < 0.72) {
+    const k = (t - 0.55) / 0.17;
+    return [
+      Math.round(34 + k * (250 - 34)),
+      Math.round(197 + k * (204 - 197)),
+      Math.round(94 - k * (94 - 21)),
+    ];
+  }
+  if (t < 0.86) {
+    const k = (t - 0.72) / 0.14;
+    return [
+      Math.round(250 - k * (250 - 249)),
+      Math.round(204 - k * (204 - 115)),
+      Math.round(21 - k * (21 - 22)),
+    ];
+  }
+  const k = (t - 0.86) / 0.14;
+  return [
+    Math.round(249 - k * (249 - 217)),
+    Math.round(115 - k * (115 - 38)),
+    Math.round(22 + k * (166 - 22)),
+  ];
+}
+
 /** Turn the colourised IR image into a transparent, real cloud mask. */
 function cloudMask(
   bitmap: ImageBitmap,
   bounds: GeoBounds,
+  style: SatelliteStyle = 'cloud',
 ): { dataUrl: string; metrics: CloudFrameMetrics } | null {
   const width = bitmap.width;
   const height = bitmap.height;
@@ -246,7 +328,10 @@ function cloudMask(
   const image = context.getImageData(0, 0, width, height);
   const pixels = image.data;
   const alpha = new Uint8ClampedArray(width * height);
+  const intensityArr = new Float32Array(width * height);
   let opaque = 0;
+  let maxScore = 0;
+  let stormPixels = 0;
 
   // The clean-IR product is a colour enhancement: grey is the warm surface,
   // white/coloured pixels are cold clouds. `max(r,g,b)` catches both the white
@@ -255,8 +340,12 @@ function cloudMask(
     const offset = i * 4;
     if (pixels[offset + 3] > 10) opaque += 1;
     const score = Math.max(pixels[offset], pixels[offset + 1], pixels[offset + 2]);
-    const t = clamp((score - CLOUD_LOW) / (CLOUD_HIGH - CLOUD_LOW), 0, 1);
-    alpha[i] = Math.pow(t, 0.75) * 250;
+    const t = clamp((score - CLOUD_LOW) / (255 - CLOUD_LOW), 0, 1);
+    intensityArr[i] = t;
+    if (score > maxScore) maxScore = score;
+    if (score >= 218) stormPixels += 1;
+    const alphaT = clamp((score - CLOUD_LOW) / (CLOUD_HIGH - CLOUD_LOW), 0, 1);
+    alpha[i] = Math.pow(alphaT, 0.75) * 250;
   }
 
   // GIBS publishes a frame time a few minutes before the pixels exist; those
@@ -282,9 +371,10 @@ function cloudMask(
   for (let i = 0; i < width * height; i += 1) {
     const a = softened[i];
     const offset = i * 4;
-    pixels[offset] = 236;
-    pixels[offset + 1] = 243;
-    pixels[offset + 2] = 255;
+    const [r, g, b] = colorizeCloudPixel(intensityArr[i], style);
+    pixels[offset] = r;
+    pixels[offset + 1] = g;
+    pixels[offset + 2] = b;
     pixels[offset + 3] = a;
     if (a > 30) {
       const x = i % width;
@@ -316,13 +406,16 @@ function cloudMask(
   }
 
   context.putImageData(image, 0, 0);
+  const totalPixels = width * height;
   return {
     dataUrl: canvas.toDataURL('image/png'),
     metrics: {
       centroid,
       widthKm: Math.round(widthKm * 10) / 10,
       heightKm: Math.round(heightKm * 10) / 10,
-      coverage: Math.round((cloudPixels / (width * height)) * 1000) / 10,
+      coverage: Math.round((cloudPixels / totalPixels) * 1000) / 10,
+      stormCorePct: Math.round((stormPixels / totalPixels) * 1000) / 10,
+      maxIntensity: Math.round(clamp((maxScore - CLOUD_LOW) / (255 - CLOUD_LOW), 0, 1) * 100),
     },
   };
 }
@@ -330,10 +423,11 @@ function cloudMask(
 async function fetchFrame(
   bounds: GeoBounds,
   time: number | null,
+  style: SatelliteStyle,
   signal?: AbortSignal,
 ): Promise<SatelliteFrame | null> {
   const stamp = time === null ? null : new Date(time).toISOString();
-  const key = `${bounds[0][0].toFixed(4)},${bounds[0][1].toFixed(4)},${bounds[1][0].toFixed(4)},${bounds[1][1].toFixed(4)}|${stamp ?? 'latest'}`;
+  const key = `${style}|${bounds[0][0].toFixed(4)},${bounds[0][1].toFixed(4)},${bounds[1][0].toFixed(4)},${bounds[1][1].toFixed(4)}|${stamp ?? 'latest'}`;
   const cached = frameCache.get(key);
   if (cached) return cached;
 
@@ -359,7 +453,7 @@ async function fetchFrame(
     if (!response.ok || !type.startsWith('image/')) return null;
 
     const bitmap = await createImageBitmap(await response.blob());
-    const masked = cloudMask(bitmap, bounds);
+    const masked = cloudMask(bitmap, bounds, style);
     bitmap.close();
     if (!masked) return null;
 
@@ -386,11 +480,12 @@ async function fetchFrame(
  */
 export async function fetchSatelliteClouds(
   bounds: GeoBounds,
-  options: { hours: number; stepMinutes: number },
+  options: { hours: number; stepMinutes: number; style?: SatelliteStyle },
   signal?: AbortSignal,
 ): Promise<SatelliteCloudSet> {
   const hours = clamp(Math.round(options.hours), 0, 24);
   const stepMinutes = clamp(Math.round(options.stepMinutes), 10, 120);
+  const style: SatelliteStyle = options.style ?? 'cloud';
   const area = expandBounds(bounds);
   const available = await availableFrames(hours, signal);
   const times = pickFrameTimes(available, hours, stepMinutes);
@@ -399,7 +494,7 @@ export async function fetchSatelliteClouds(
   const frames: SatelliteFrame[] = [];
   for (let i = 0; i < wanted.length; i += 4) {
     const batch = wanted.slice(i, i + 4);
-    const results = await Promise.all(batch.map((time) => fetchFrame(area, time, signal)));
+    const results = await Promise.all(batch.map((time) => fetchFrame(area, time, style, signal)));
     for (const frame of results) if (frame) frames.push(frame);
   }
 

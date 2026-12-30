@@ -2238,6 +2238,8 @@ Blockly.common.defineBlocks({
           new Blockly.FieldDropdown([
             ['street', 'street'],
             ['satellite', 'satellite'],
+            ['topo', 'topo'],
+            ['dark', 'dark'],
             ['none', 'none'],
           ]),
           'LAYER',
@@ -2279,12 +2281,12 @@ Blockly.common.defineBlocks({
   },
   sat_weather_fetch: {
     init(this: Blockly.Block) {
-      this.appendDummyInput().appendField('fetch 3-day weather at map centre');
+      this.appendDummyInput().appendField('fetch 7-day weather & AQI at map centre');
       this.setPreviousStatement(true, null);
       this.setNextStatement(true, null);
       this.setStyle('sat_style');
       this.setTooltip(
-        'Download 72 hours of cloud cover, humidity, wind and rain from Open-Meteo for the current map centre.',
+        'Download 168 hours (7 days) of weather, wind, UV, rain and Air Quality (AQI/PM2.5) from Open-Meteo for the current map centre.',
       );
     },
   },
@@ -2294,11 +2296,11 @@ Blockly.common.defineBlocks({
         .appendField('weather')
         .appendField(new Blockly.FieldDropdown(WEATHER_METRICS), 'METRIC')
         .appendField('at hour')
-        .appendField(new Blockly.FieldNumber(0, 0, 71, 1), 'HOUR');
+        .appendField(new Blockly.FieldNumber(0, 0, 167, 1), 'HOUR');
       this.setOutput(true, 'Number');
       this.setStyle('sat_style');
       this.setTooltip(
-        'Read one hourly value from the fetched 3-day forecast (hour 0 = today 00:00).',
+        'Read one hourly value from the fetched 7-day forecast (0–167) or current AQI / PM2.5.',
       );
     },
   },
@@ -2424,6 +2426,8 @@ Blockly.common.defineBlocks({
           new Blockly.FieldDropdown([
             ['street', 'street'],
             ['satellite', 'satellite'],
+            ['topo', 'topo'],
+            ['dark', 'dark'],
             ['none', 'none'],
           ]),
           'LAYER',
@@ -2435,6 +2439,54 @@ Blockly.common.defineBlocks({
       this.setStyle('sat_style');
       this.setTooltip(
         'Set the map zoom (1 = world, 19 = street), tile layer, and cloud overlay opacity in one block.',
+      );
+    },
+  },
+  sat_map_fit_india: {
+    init(this: Blockly.Block) {
+      this.appendDummyInput().appendField('zoom map to India');
+      this.setPreviousStatement(true, null);
+      this.setNextStatement(true, null);
+      this.setStyle('sat_style');
+      this.setTooltip('Fit the SAT map to show India, the Arabian Sea and the Bay of Bengal.');
+    },
+  },
+  sat_radar: {
+    init(this: Blockly.Block) {
+      this.appendDummyInput()
+        .appendField('rain radar')
+        .appendField(
+          new Blockly.FieldDropdown([
+            ['show live', 'show'],
+            ['animate', 'animate'],
+            ['clear', 'clear'],
+          ]),
+          'ACTION',
+        );
+      this.setPreviousStatement(true, null);
+      this.setNextStatement(true, null);
+      this.setStyle('sat_style');
+      this.setTooltip(
+        'Show or animate live RainViewer precipitation radar + nowcast tiles on the SAT map.',
+      );
+    },
+  },
+  sat_wind_overlay: {
+    init(this: Blockly.Block) {
+      this.appendDummyInput()
+        .appendField('wind arrows')
+        .appendField(
+          new Blockly.FieldDropdown([
+            ['show', 'show'],
+            ['hide', 'hide'],
+          ]),
+          'ACTION',
+        );
+      this.setPreviousStatement(true, null);
+      this.setNextStatement(true, null);
+      this.setStyle('sat_style');
+      this.setTooltip(
+        'Show or hide 10m surface and 700 hPa steering wind vector arrows on the SAT map.',
       );
     },
   },

@@ -1,0 +1,57 @@
+import { describe, expect, it } from 'vitest';
+import { buildRadarTileUrl, formatRadarTime, parseRadarResponse } from '../src/lib/radar';
+import { colorizeCloudPixel } from '../src/lib/satellite';
+import { mapState } from '../src/lib/mapState';
+
+describe('SAT next-level helpers', () => {
+  it('parses RainViewer past and nowcast frames in chronological order', () => {
+    const parsed = parseRadarResponse({
+      host: 'https://tilecache.rainviewer.com/',
+      radar: {
+        past: [
+          { time: 2000, path: '/v2/radar/2000' },
+          { time: 1000, path: '/v2/radar/1000' },
+        ],
+        nowcast: [{ time: 2600, path: '/v2/radar/2600' }],
+      },
+    });
+    expect(parsed.frames.map((f) => f.time)).toEqual([1000, 2000, 2600]);
+    expect(parsed.frames[0].isNowcast).toBe(false);
+    expect(parsed.frames[2].isNowcast).toBe(true);
+    expect(buildRadarTileUrl('https://tilecache.rainviewer.com/', 'v2/radar/1000')).toBe(
+      'https://tilecache.rainviewer.com/v2/radar/1000/256/{z}/{x}/{y}/2/1_1.png',
+    );
+    expect(formatRadarTime(0)).toBe('--:--');
+    expect(formatRadarTime(1700000000)).toMatch(/^\d{2}:\d{2}$/);
+  });
+
+  it('colorizes cloud pixels distinctly for cloud, storm and ir styles', () => {
+    expect(colorizeCloudPixel(0.9, 'cloud')).toEqual([236, 243, 255]);
+    const stormHigh = colorizeCloudPixel(0.95, 'storm');
+    expect(stormHigh[0]).toBeGreaterThan(200); // orange/red/magenta peak
+    expect(stormHigh[1]).toBeLessThan(120);
+    const irLow = colorizeCloudPixel(0.2, 'ir');
+    const irPeak = colorizeCloudPixel(0.98, 'ir');
+    expect(irPeak[0]).toBeGreaterThan(irLow[0]);
+  });
+
+  it('bumps viewSeq only on explicit camera moves and manages pins', () => {
+    const startSeq = mapState.viewSeq;
+    mapState.setWeatherStatus('loading');
+    mapState.setWindOverlay(true);
+    mapState.setLayer('dark');
+    expect(mapState.viewSeq).toBe(startSeq);
+
+    mapState.setZoom(8);
+    expect(mapState.viewSeq).toBe(startSeq + 1);
+    mapState.setLocation(13.08, 80.27, 'Chennai', 9);
+    expect(mapState.viewSeq).toBe(startSeq + 2);
+
+    mapState.togglePin(13.08, 80.27, 'Chennai');
+    expect(mapState.isPinned(13.08, 80.27)).toBe(true);
+    mapState.togglePin(13.08, 80.27, 'Chennai');
+    expect(mapState.isPinned(13.08, 80.27)).toBe(false);
+    mapState.setWindOverlay(false);
+    mapState.setLayer('street');
+  });
+});
