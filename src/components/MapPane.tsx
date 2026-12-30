@@ -31,6 +31,7 @@ import {
   type SatelliteStyle,
 } from '../lib/satellite';
 import { fetchRainRadar, formatRadarTime, RADAR_ATTRIBUTION } from '../lib/radar';
+import { buildLiveWeatherBrief } from '../lib/weatherBrief';
 
 function formatDayLabel(isoDate: string, index: number): string {
   if (index === 0) return 'Today';
@@ -1669,40 +1670,29 @@ export function MapPane({
         </div>
       )}
 
-      {!isOriginal && mapState.windOverlay && (() => {
-        const s10 = forecast
-          ? Math.round(
-              forecast.hourly.wind_speed_10m[mapState.selectedHour] ??
-                current?.wind_speed_10m ??
-                0,
-            )
-          : null;
-        const d10From = forecast
-          ? (forecast.hourly.wind_direction_10m[mapState.selectedHour] ??
-              current?.wind_direction_10m ??
-              0)
-          : null;
-        const b10 = d10From !== null ? (d10From + 180) % 360 : null;
-        const upper = forecast ? getCloudWind(forecast, mapState.selectedHour) : null;
-        const hasUpper = Boolean(upper && upper.level === '700hPa');
-        const upperDir = hasUpper && upper ? bearingLabel(upper.bearing) : null;
-        const isCoastward = upperDir === 'W' || upperDir === 'NW' || upperDir === 'SW';
-        const isSeaward = upperDir === 'E' || upperDir === 'NE';
+      {!isOriginal && (mapState.windOverlay || satSet) && (() => {
+        const brief = buildLiveWeatherBrief({
+          lat: mapState.lat,
+          lon: mapState.lon,
+          locationName: mapState.locationName,
+          forecast,
+          hour: mapState.selectedHour,
+          satelliteMetrics: satFrame?.metrics ?? null,
+          satelliteTimeLabel: satFrame ? formatSatelliteTime(satFrame.time) : null,
+          cloudPath: path,
+        });
 
         return (
           <div
-            className={`sat-wind-legend ${windInfoOpen ? 'expanded' : 'collapsed'}`}
-            aria-label="காற்று அம்புக்குறி விளக்கம்"
+            className={`sat-wind-legend sev-${brief.severity} ${windInfoOpen ? 'expanded' : 'collapsed'}`}
+            aria-label="நேரடி வானிலை தகவல்"
+            aria-live="polite"
           >
             <div className="wind-legend-head">
               <div className="wind-legend-summary">
-                <span className="wind-dot wind-surface" />
-                <span>10m{s10 !== null ? ` ${s10} km/h` : ''}</span>
-                <span className="wind-sep">·</span>
-                <span className="wind-dot wind-upper" />
-                <span>
-                  700hPa{hasUpper && upper ? ` ${Math.round(upper.speedKmh)} km/h` : ''}
-                </span>
+                <span aria-hidden="true">{brief.statusEmoji}</span>
+                <span className="brief-place">{brief.placeLabel}</span>
+                <span className={`brief-sev-dot sev-${brief.severity}`} aria-hidden="true" />
               </div>
               <button
                 type="button"
@@ -1716,44 +1706,61 @@ export function MapPane({
             </div>
             {windInfoOpen && (
               <div className="wind-legend-body">
-                <div className="wind-legend-item">
-                  <span className="wind-arrow-swatch surface" aria-hidden="true">
-                    ➜
-                  </span>
-                  <span>
-                    <b>நீல அம்பு (10m):</b> தரையொட்டிய காற்று (Surface Wind)
-                    {s10 !== null && b10 !== null
-                      ? ` · ${s10} km/h → ${bearingLabel(b10)} ${Math.round(b10)}°`
-                      : ''}
-                  </span>
+                <div className={`brief-status-pill sev-${brief.severity}`}>
+                  {brief.statusLabel}
                 </div>
-                <div className="wind-legend-item">
-                  <span className="wind-arrow-swatch upper" aria-hidden="true">
-                    ➜
-                  </span>
-                  <span>
-                    <b>பச்சை அம்பு (700hPa):</b> சுமார் 3 கி.மீ உயரத்தில் மேகங்களை
-                    வழிநடத்தும் காற்று (Steering Wind)
-                    {hasUpper && upper
-                      ? ` · ${Math.round(upper.speedKmh)} km/h → ${upperDir} ${Math.round(upper.bearing)}°`
-                      : forecast
-                        ? ' · தரவு இல்லை'
-                        : ' · ஏற்றுகிறது…'}
-                  </span>
-                </div>
-                <div className="wind-legend-tip">
-                  பச்சை அம்புக்குறி (700hPa) மீது <b>mouse</b> வைத்து திசை (Bearing) மற்றும்
-                  வேகத்தைக் (km/h) குறித்துக் கொள்ளவும்.
-                </div>
-                <div className="wind-legend-rules">
-                  <div className={`wind-rule ${isCoastward ? 'active-coast' : ''}`}>
-                    <span className="wind-rule-badge coast">W · NW · SW</span>
-                    <span>தமிழ்நாடு கடற்கரை நோக்கி → மேகம் கடற்கரை நோக்கி நகரும்</span>
+
+                <div className="brief-headline">{brief.headline}</div>
+
+                {brief.stormAlert && (
+                  <div className={`brief-alert sev-${brief.severity}`}>
+                    ⚠ {brief.stormAlert}
                   </div>
-                  <div className={`wind-rule ${isSeaward ? 'active-sea' : ''}`}>
-                    <span className="wind-rule-badge sea">E · NE</span>
-                    <span>கடலின் உட்புறம் → மேகம் கடற்கரையிலிருந்து விலகிச் செல்லும்</span>
+                )}
+
+                <div className="brief-rows">
+                  <div className="brief-row">
+                    <span className="brief-row-k">மேக வலு</span>
+                    <span className="brief-row-v">
+                      <b>{brief.cloudStrengthLabel}</b>
+                      {brief.cloudDetail ? <small>{brief.cloudDetail}</small> : null}
+                    </span>
                   </div>
+                  <div className="brief-row">
+                    <span className="brief-row-k">காற்று</span>
+                    <span className="brief-row-v">{brief.windSummary}</span>
+                  </div>
+                  {brief.pressureNote && (
+                    <div className="brief-row">
+                      <span className="brief-row-k">அழுத்தம்</span>
+                      <span className="brief-row-v">{brief.pressureNote}</span>
+                    </div>
+                  )}
+                </div>
+
+                <div className={`brief-move-banner tone-${brief.movementTone}`}>
+                  {brief.movementNote}
+                </div>
+
+                <div className="brief-arrow-key">
+                  {mapState.windOverlay ? (
+                    <>
+                      <span>
+                        <i className="wind-dot wind-surface" /> 10m{' '}
+                        {brief.surfaceWind
+                          ? `${brief.surfaceWind.speedKmh} km/h ${brief.surfaceWind.dirEn}`
+                          : '—'}
+                      </span>
+                      <span>
+                        <i className="wind-dot wind-upper" /> 700hPa{' '}
+                        {brief.steeringWind
+                          ? `${brief.steeringWind.speedKmh} km/h ${brief.steeringWind.dirEn}`
+                          : '—'}
+                      </span>
+                    </>
+                  ) : (
+                    <span>தரவு: {brief.dataSourceLabel}</span>
+                  )}
                 </div>
               </div>
             )}
