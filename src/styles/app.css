@@ -1450,6 +1450,57 @@ input {
   background: linear-gradient(90deg, rgba(236, 243, 255, 0.35), #ecf3ff);
 }
 
+.sat-compass {
+  position: absolute;
+  right: 12px;
+  z-index: 635;
+  width: 84px;
+  height: 84px;
+  pointer-events: none;
+  filter: drop-shadow(0 6px 14px rgba(15, 23, 42, 0.36));
+  transition: bottom 0.18s ease, top 0.18s ease, right 0.18s ease;
+}
+
+.sat-compass.pos-default {
+  bottom: 24px;
+}
+
+.sat-compass.pos-above-player {
+  bottom: 124px;
+}
+
+.sat-compass.pos-forecast {
+  top: 78px;
+  bottom: auto;
+}
+
+.sat-compass.pos-forecast-path {
+  top: 78px;
+  right: 214px;
+  bottom: auto;
+}
+
+.sat-compass-svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+.compass-lbl {
+  fill: #f8fafc;
+  font: 800 8px var(--ui);
+  letter-spacing: 0.02em;
+}
+
+.compass-lbl.compass-n {
+  fill: #f87171;
+}
+
+.compass-lbl-ta {
+  fill: #cbd5e1;
+  font: 700 6.5px var(--ui);
+}
+
 .sat-player {
   position: absolute;
   left: 10px;

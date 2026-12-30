@@ -109,6 +109,113 @@ function windArrowIcon(bearing: number, color: string, size = 34) {
   });
 }
 
+function CompassRose({
+  windBearing,
+  positionClass,
+}: {
+  windBearing: number | null;
+  positionClass: string;
+}) {
+  const ticks = Array.from({ length: 16 }, (_, idx) => idx * 22.5);
+  return (
+    <div
+      className={`sat-compass ${positionClass}`}
+      aria-label="திசை காட்டி (வடக்கு, கிழக்கு, தெற்கு, மேற்கு)"
+      title={
+        windBearing !== null
+          ? `திசை காட்டி · பச்சை முனை = 700 hPa காற்று (${bearingLabel(windBearing)} ${Math.round(windBearing)}°)`
+          : 'திசை காட்டி · N வடக்கு · E கிழக்கு · S தெற்கு · W மேற்கு'
+      }
+    >
+      <svg viewBox="0 0 100 100" className="sat-compass-svg" aria-hidden="true">
+        <defs>
+          <radialGradient id="satCompassBg" cx="50%" cy="40%" r="60%">
+            <stop offset="0%" stopColor="rgba(30, 41, 59, 0.92)" />
+            <stop offset="100%" stopColor="rgba(15, 23, 42, 0.88)" />
+          </radialGradient>
+        </defs>
+        <circle
+          cx="50"
+          cy="50"
+          r="46"
+          fill="url(#satCompassBg)"
+          stroke="rgba(248, 250, 252, 0.36)"
+          strokeWidth="1.6"
+        />
+        <circle
+          cx="50"
+          cy="50"
+          r="35"
+          fill="none"
+          stroke="rgba(148, 163, 184, 0.35)"
+          strokeWidth="0.9"
+          strokeDasharray="2 3"
+        />
+        {ticks.map((deg) => {
+          const major = deg % 90 === 0;
+          const mid = deg % 45 === 0 && !major;
+          return (
+            <line
+              key={deg}
+              x1="50"
+              y1={major ? '16' : mid ? '18' : '20'}
+              x2="50"
+              y2="23"
+              stroke={major ? 'rgba(248,250,252,0.85)' : 'rgba(148,163,184,0.5)'}
+              strokeWidth={major ? '1.6' : '0.9'}
+              transform={`rotate(${deg} 50 50)`}
+            />
+          );
+        })}
+
+        {/* 4-point two-tone compass star */}
+        {/* North */}
+        <polygon points="50,20 45.5,50 50,50" fill="#ef4444" />
+        <polygon points="50,20 54.5,50 50,50" fill="#fca5a5" />
+        {/* South */}
+        <polygon points="50,80 45.5,50 50,50" fill="#64748b" />
+        <polygon points="50,80 54.5,50 50,50" fill="#e2e8f0" />
+        {/* East */}
+        <polygon points="80,50 50,45.5 50,50" fill="#cbd5e1" />
+        <polygon points="80,50 50,54.5 50,50" fill="#475569" />
+        {/* West */}
+        <polygon points="20,50 50,45.5 50,50" fill="#475569" />
+        <polygon points="20,50 50,54.5 50,50" fill="#cbd5e1" />
+
+        {/* Live 700hPa steering wind bearing heading bug on outer bezel */}
+        {windBearing !== null && (
+          <g transform={`rotate(${Math.round(windBearing)} 50 50)`}>
+            <polygon points="50,0.5 45.8,8.5 54.2,8.5" fill="#22c55e" stroke="#fff" strokeWidth="0.9" />
+          </g>
+        )}
+
+        {/* Center cap */}
+        <circle cx="50" cy="50" r="3.4" fill="#f8fafc" stroke="#0f172a" strokeWidth="1.2" />
+
+        {/* Clear 4 cardinal direction labels (EN + Tamil) */}
+        <text x="50" y="14.5" textAnchor="middle" className="compass-lbl compass-n">
+          N · வ
+        </text>
+        <text x="50" y="92" textAnchor="middle" className="compass-lbl">
+          S · தெ
+        </text>
+        <text x="88" y="49.5" textAnchor="middle" className="compass-lbl">
+          E
+        </text>
+        <text x="88" y="58" textAnchor="middle" className="compass-lbl-ta">
+          கி
+        </text>
+        <text x="12" y="49.5" textAnchor="middle" className="compass-lbl">
+          W
+        </text>
+        <text x="12" y="58" textAnchor="middle" className="compass-lbl-ta">
+          மே
+        </text>
+      </svg>
+    </div>
+  );
+}
+
 type ForecastTab = 'today' | 'week' | 'compare';
 type PlayerMode = 'clouds' | 'radar';
 
@@ -1797,6 +1904,25 @@ export function MapPane({
           </div>
         </div>
       ) : null}
+
+      {!isOriginal && (
+        <CompassRose
+          windBearing={
+            mapState.windOverlay && forecast
+              ? (getCloudWind(forecast, mapState.selectedHour)?.bearing ?? null)
+              : null
+          }
+          positionClass={
+            showForecast
+              ? path
+                ? 'pos-forecast-path'
+                : 'pos-forecast'
+              : hasPlayer
+                ? 'pos-above-player'
+                : 'pos-default'
+          }
+        />
+      )}
 
       {hasPlayer && (
         <div
