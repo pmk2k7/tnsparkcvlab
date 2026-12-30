@@ -63,6 +63,17 @@ const TILE_CONFIG: Record<
   dark: { url: OSM_TILES, attr: OSM_ATTR, className: 'dark-basemap' },
 };
 
+const DRAW_COLORS = [
+  '#ef4444',
+  '#f97316',
+  '#facc15',
+  '#22c55e',
+  '#06b6d4',
+  '#3b82f6',
+  '#ffffff',
+  '#111827',
+];
+
 const CLOUD_BASE = 200;
 
 function cloudOpacity(cover: number) {
@@ -223,6 +234,9 @@ export function MapPane({
   const snapSelectedHour = mapState.selectedHour;
   const snapWindOverlay = mapState.windOverlay;
   const snapMeasurePoints = mapState.measurePoints;
+  const snapDrawMode = mapState.drawMode;
+  const snapDrawColor = mapState.drawColor;
+  const snapDrawings = mapState.drawings;
   const snapSatClouds = mapState.satelliteClouds;
   const snapSatFrame = mapState.satelliteFrame;
   const snapSatOpacity = mapState.satelliteOpacity;
@@ -252,6 +266,10 @@ export function MapPane({
   const cloudPathRef = useRef<L.LayerGroup | null>(null);
   const windRef = useRef<L.LayerGroup | null>(null);
   const measureRef = useRef<L.LayerGroup | null>(null);
+  const drawRef = useRef<L.LayerGroup | null>(null);
+  const activeStrokeRef = useRef<L.Polyline | null>(null);
+  const activeStrokePtsRef = useRef<Array<[number, number]>>([]);
+  const activeStrokeLastPxRef = useRef<[number, number] | null>(null);
   const satelliteRef = useRef<L.LayerGroup | null>(null);
   const satelliteImageRef = useRef<L.ImageOverlay | null>(null);
   const satelliteTagRef = useRef<L.Marker | null>(null);
@@ -496,6 +514,9 @@ export function MapPane({
     map.createPane('measurePane');
     const measurePane = map.getPane('measurePane');
     if (measurePane) measurePane.style.zIndex = '460';
+    map.createPane('drawPane');
+    const drawPane = map.getPane('drawPane');
+    if (drawPane) drawPane.style.zIndex = '470';
 
     markerRef.current = L.layerGroup().addTo(map);
     coverRef.current = L.layerGroup().addTo(map);
@@ -503,6 +524,7 @@ export function MapPane({
     cloudPathRef.current = L.layerGroup().addTo(map);
     windRef.current = L.layerGroup().addTo(map);
     measureRef.current = L.layerGroup().addTo(map);
+    drawRef.current = L.layerGroup().addTo(map);
 
     const syncBounds = () => {
       const b = map.getBounds();
@@ -513,7 +535,7 @@ export function MapPane({
       ]);
     };
     const onMapClick = (event: L.LeafletMouseEvent) => {
-      if (isOriginal) return;
+      if (isOriginal || mapState.drawMode) return;
       const { lat, lng } = event.latlng;
       if (mapState.measureMode) {
         mapState.addMeasurePoint(lat, lng);
@@ -545,6 +567,9 @@ export function MapPane({
       cloudPathRef.current = null;
       windRef.current = null;
       measureRef.current = null;
+      drawRef.current = null;
+      activeStrokeRef.current = null;
+      activeStrokePtsRef.current = [];
       satelliteRef.current = null;
       satelliteImageRef.current = null;
       satelliteTagRef.current = null;
@@ -1124,6 +1149,117 @@ export function MapPane({
     });
   }, [snapMeasurePoints, isOriginal]);
 
+  // Committed freehand map drawings.
+  useEffect(() => {
+    const group = drawRef.current;
+    if (!group) return;
+    group.clearLayers();
+    if (isOriginal) return;
+
+    for (const stroke of snapDrawings) {
+      if (stroke.points.length < 2) continue;
+      L.polyline(stroke.points, {
+        color: stroke.color,
+        weight: stroke.weight,
+        opacity: 0.95,
+        lineCap: 'round',
+        lineJoin: 'round',
+        pane: 'drawPane',
+        interactive: false,
+      }).addTo(group);
+    }
+  }, [snapDrawings, isOriginal]);
+
+  // Freehand pencil drawing interaction (mouse + touch).
+  useEffect(() => {
+    const map = mapRef.current;
+    const host = hostRef.current;
+    if (!map || !host || isOriginal) return;
+
+    if (!snapDrawMode) {
+      map.dragging.enable();
+      map.doubleClickZoom.enable();
+      return;
+    }
+
+    map.dragging.disable();
+    map.doubleClickZoom.disable();
+
+    const toLatLng = (ev: PointerEvent): [number, number] => {
+      const rect = host.getBoundingClientRect();
+      const ll = map.containerPointToLatLng(L.point(ev.clientX - rect.left, ev.clientY - rect.top));
+      return [ll.lat, ll.lng];
+    };
+
+    const cleanupTemp = () => {
+      if (activeStrokeRef.current) {
+        map.removeLayer(activeStrokeRef.current);
+        activeStrokeRef.current = null;
+      }
+      activeStrokePtsRef.current = [];
+      activeStrokeLastPxRef.current = null;
+    };
+
+    const onPointerDown = (ev: PointerEvent) => {
+      if (ev.button !== 0 && ev.pointerType === 'mouse') return;
+      const target = ev.target as HTMLElement | null;
+      if (target && target.closest('.leaflet-control')) return;
+      ev.preventDefault();
+      host.setPointerCapture?.(ev.pointerId);
+      const pt = toLatLng(ev);
+      activeStrokePtsRef.current = [pt];
+      activeStrokeLastPxRef.current = [ev.clientX, ev.clientY];
+      activeStrokeRef.current = L.polyline([pt], {
+        color: mapState.drawColor,
+        weight: 3.5,
+        opacity: 0.95,
+        lineCap: 'round',
+        lineJoin: 'round',
+        pane: 'drawPane',
+        interactive: false,
+      }).addTo(map);
+    };
+
+    const onPointerMove = (ev: PointerEvent) => {
+      if (!activeStrokeRef.current) return;
+      const last = activeStrokeLastPxRef.current;
+      if (last && Math.hypot(ev.clientX - last[0], ev.clientY - last[1]) < 2.5) return;
+      ev.preventDefault();
+      const pt = toLatLng(ev);
+      activeStrokeLastPxRef.current = [ev.clientX, ev.clientY];
+      activeStrokePtsRef.current.push(pt);
+      activeStrokeRef.current.addLatLng(pt);
+    };
+
+    const onPointerUp = (ev: PointerEvent) => {
+      if (!activeStrokeRef.current) return;
+      if (host.hasPointerCapture?.(ev.pointerId)) {
+        host.releasePointerCapture(ev.pointerId);
+      }
+      const pts = [...activeStrokePtsRef.current];
+      const color = mapState.drawColor;
+      cleanupTemp();
+      if (pts.length >= 2) {
+        mapState.addDrawing(pts, color, 3.5);
+      }
+    };
+
+    host.addEventListener('pointerdown', onPointerDown);
+    host.addEventListener('pointermove', onPointerMove);
+    host.addEventListener('pointerup', onPointerUp);
+    host.addEventListener('pointercancel', onPointerUp);
+
+    return () => {
+      host.removeEventListener('pointerdown', onPointerDown);
+      host.removeEventListener('pointermove', onPointerMove);
+      host.removeEventListener('pointerup', onPointerUp);
+      host.removeEventListener('pointercancel', onPointerUp);
+      cleanupTemp();
+      map.dragging.enable();
+      map.doubleClickZoom.enable();
+    };
+  }, [snapDrawMode, isOriginal]);
+
   // Real Himawari-9 satellite cloud overlay.
   useEffect(() => {
     const map = mapRef.current;
@@ -1311,7 +1447,7 @@ export function MapPane({
 
   return (
     <div
-      className={`map-pane ${fullscreen ? 'fullscreen' : ''} ${mapState.measureMode && !isOriginal ? 'measure-cursor' : ''} ${className}`.trim()}
+      className={`map-pane ${fullscreen ? 'fullscreen' : ''} ${mapState.measureMode && !isOriginal ? 'measure-cursor' : ''} ${snapDrawMode && !isOriginal ? 'draw-cursor' : ''} ${className}`.trim()}
     >
       <div className="map-head">
         <span>SAT Map</span>
@@ -1436,6 +1572,20 @@ export function MapPane({
           </button>
           <button
             type="button"
+            className={`sat-btn sat-draw-toggle ${snapDrawMode ? 'active sat-active-rose' : ''}`}
+            onClick={() => mapState.setDrawMode(!snapDrawMode)}
+            aria-pressed={snapDrawMode}
+            title="Draw freehand on the map with pencil"
+          >
+            <span aria-hidden="true">✏️</span> Draw
+            <span
+              className="sat-draw-dot"
+              style={{ background: snapDrawColor }}
+              aria-hidden="true"
+            />
+          </button>
+          <button
+            type="button"
             className={`sat-btn ${showForecast ? 'active' : ''}`}
             onClick={handleForecastToggle}
             aria-pressed={showForecast}
@@ -1446,6 +1596,58 @@ export function MapPane({
         </div>
       )}
       <div className="map-canvas" ref={hostRef} />
+
+      {!isOriginal && snapDrawMode && (
+        <div className="sat-draw-bar" aria-label="Pencil drawing tools">
+          <fieldset className="sat-draw-swatches" aria-label="Choose pencil color">
+            {DRAW_COLORS.map((color) => (
+              <button
+                key={color}
+                type="button"
+                className={`sat-color-swatch ${snapDrawColor.toLowerCase() === color ? 'selected' : ''}`}
+                style={{ background: color }}
+                onClick={() => mapState.setDrawColor(color)}
+                aria-label={`Color ${color}`}
+                aria-pressed={snapDrawColor.toLowerCase() === color}
+              />
+            ))}
+            <label className="sat-color-picker-wrap" title="Pick any custom color">
+              <input
+                type="color"
+                value={snapDrawColor}
+                onChange={(e) => mapState.setDrawColor(e.target.value)}
+                aria-label="Custom pencil color"
+              />
+            </label>
+          </fieldset>
+          <div className="sat-draw-actions">
+            <button
+              type="button"
+              onClick={() => mapState.undoDrawing()}
+              disabled={!snapDrawings.length}
+              title="Undo last stroke"
+            >
+              Undo
+            </button>
+            <button
+              type="button"
+              onClick={() => mapState.clearDrawings()}
+              disabled={!snapDrawings.length}
+              title="Clear all drawings"
+            >
+              Clear
+            </button>
+            <button
+              type="button"
+              className="done"
+              onClick={() => mapState.setDrawMode(false)}
+              title="Finish drawing and resume map panning"
+            >
+              Done
+            </button>
+          </div>
+        </div>
+      )}
 
       {!isOriginal && mapState.measureMode && (
         <div className="sat-measure-pill" aria-live="polite">

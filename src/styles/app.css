@@ -846,6 +846,131 @@ input {
   border-color: #d97706;
 }
 
+.sat-btn.active.sat-active-rose {
+  background: #e11d48;
+  border-color: #e11d48;
+}
+
+.sat-draw-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.sat-draw-dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  border: 1px solid rgba(255, 255, 255, 0.85);
+  box-shadow: 0 0 0 1px rgba(15, 23, 42, 0.25);
+  display: inline-block;
+}
+
+.map-pane.draw-cursor .leaflet-container {
+  cursor: crosshair;
+  touch-action: none;
+}
+
+.sat-draw-bar {
+  position: absolute;
+  top: 76px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 655;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  max-width: calc(100% - 24px);
+  padding: 6px 10px;
+  border-radius: 999px;
+  background: rgba(15, 23, 42, 0.92);
+  color: #fff;
+  box-shadow: 0 8px 22px rgba(15, 23, 42, 0.34);
+  backdrop-filter: blur(8px);
+}
+
+.sat-draw-swatches {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  border: 0;
+  margin: 0;
+  padding: 0;
+}
+
+.sat-color-swatch {
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  border-radius: 50%;
+  border: 2px solid rgba(255, 255, 255, 0.45);
+  cursor: pointer;
+  transition: transform 0.12s ease;
+}
+
+.sat-color-swatch:hover {
+  transform: scale(1.14);
+}
+
+.sat-color-swatch.selected {
+  border-color: #fff;
+  box-shadow: 0 0 0 2px #38bdf8;
+  transform: scale(1.15);
+}
+
+.sat-color-picker-wrap {
+  position: relative;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  overflow: hidden;
+  border: 2px solid rgba(255, 255, 255, 0.65);
+  cursor: pointer;
+  display: inline-flex;
+  background: conic-gradient(red, yellow, lime, cyan, blue, magenta, red);
+}
+
+.sat-color-picker-wrap input[type='color'] {
+  opacity: 0;
+  width: 32px;
+  height: 32px;
+  cursor: pointer;
+  border: 0;
+  padding: 0;
+}
+
+.sat-draw-actions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.sat-draw-actions button {
+  padding: 3px 9px;
+  border: 0;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.16);
+  color: #fff;
+  font: 700 10.5px var(--ui);
+  cursor: pointer;
+}
+
+.sat-draw-actions button:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.28);
+}
+
+.sat-draw-actions button:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+.sat-draw-actions button.done {
+  background: #38bdf8;
+  color: #0f172a;
+}
+
 .sat-select {
   height: 26px;
   padding: 0 7px;
@@ -1789,18 +1914,20 @@ input {
 }
 
 .fullscreen-body.map-mode {
-  width: 96vw;
-  height: 88vh;
-  max-width: 96vw;
-  max-height: 88vh;
+  width: 98vw;
+  height: 90vh;
+  max-width: 98vw;
+  max-height: 90vh;
 }
 
 .fullscreen-map-wrap {
   flex: 1 1 auto;
   display: flex;
   flex-direction: column;
+  width: 100%;
+  height: 100%;
   min-width: 0;
-  padding: 12px;
+  padding: 6px;
   border-radius: 14px;
   background: var(--card);
   box-shadow: var(--shadow-md);

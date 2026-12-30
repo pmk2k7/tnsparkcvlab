@@ -33,6 +33,13 @@ export type PinnedLocation = {
   lon: number;
 };
 
+export type MapDrawing = {
+  id: number;
+  color: string;
+  weight: number;
+  points: Array<[number, number]>;
+};
+
 const PINS_KEY = 'tnspark_sat_pins_v1';
 const MAX_PINS = 6;
 
@@ -113,6 +120,10 @@ class MapState {
   windOverlay = false;
   measureMode = false;
   measurePoints: Array<[number, number]> = [];
+  drawMode = false;
+  drawColor = '#ef4444';
+  drawings: MapDrawing[] = [];
+  private nextDrawingId = 1;
   pinnedLocations: PinnedLocation[] = typeof window !== 'undefined' ? loadPinnedLocations() : [];
 
   cloudPath: CloudPathInfo | null = null;
@@ -448,7 +459,42 @@ class MapState {
   setMeasureMode(enabled: boolean) {
     if (this.measureMode === enabled) return;
     this.measureMode = enabled;
+    if (enabled) this.drawMode = false;
     if (!enabled) this.measurePoints = [];
+    this.emit();
+  }
+
+  setDrawMode(enabled: boolean) {
+    if (this.drawMode === enabled) return;
+    this.drawMode = enabled;
+    if (enabled) this.measureMode = false;
+    this.emit();
+  }
+
+  setDrawColor(color: string) {
+    if (!color || this.drawColor === color) return;
+    this.drawColor = color;
+    this.emit();
+  }
+
+  addDrawing(points: Array<[number, number]>, color = this.drawColor, weight = 3) {
+    if (points.length < 2) return;
+    this.drawings = [
+      ...this.drawings,
+      { id: this.nextDrawingId++, color, weight, points },
+    ];
+    this.emit();
+  }
+
+  undoDrawing() {
+    if (!this.drawings.length) return;
+    this.drawings = this.drawings.slice(0, -1);
+    this.emit();
+  }
+
+  clearDrawings() {
+    if (!this.drawings.length) return;
+    this.drawings = [];
     this.emit();
   }
 

@@ -54,4 +54,36 @@ describe('SAT next-level helpers', () => {
     mapState.setWindOverlay(false);
     mapState.setLayer('street');
   });
+
+  it('toggles freehand draw mode, color, undo and clear cleanly', () => {
+    mapState.clearDrawings();
+    mapState.setMeasureMode(true);
+    expect(mapState.measureMode).toBe(true);
+
+    mapState.setDrawMode(true);
+    expect(mapState.drawMode).toBe(true);
+    expect(mapState.measureMode).toBe(false);
+
+    mapState.setDrawColor('#06b6d4');
+    expect(mapState.drawColor).toBe('#06b6d4');
+
+    mapState.addDrawing([
+      [13.08, 80.27],
+      [13.2, 81.0],
+    ]);
+    mapState.addDrawing([
+      [12.5, 80.5],
+      [12.8, 82.0],
+    ]);
+    expect(mapState.drawings.length).toBe(2);
+    expect(mapState.drawings[0].color).toBe('#06b6d4');
+
+    mapState.undoDrawing();
+    expect(mapState.drawings.length).toBe(1);
+
+    mapState.clearDrawings();
+    expect(mapState.drawings.length).toBe(0);
+    mapState.setDrawMode(false);
+    mapState.setDrawColor('#ef4444');
+  });
 });

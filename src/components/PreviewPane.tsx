@@ -1109,36 +1109,9 @@ export function PreviewPane() {
           </div>
           <div className={`fullscreen-body ${mapActive ? 'map-mode' : ''} ${!mapActive && stage.sourceKind === 'video' ? 'video-only' : ''}`}>
             {mapActive ? (
-              <>
-                <div className="fullscreen-map-wrap">
-                  <span
-                    style={{
-                      display: 'block',
-                      marginBottom: 6,
-                      font: `700 10px ${UI_FONT}`,
-                      letterSpacing: '.12em',
-                      color: '#8A8577',
-                    }}
-                  >
-                    ORIGINAL
-                  </span>
-                  <MapPane fullscreen variant="original" className="fullscreen-map" />
-                </div>
-                <div className="fullscreen-map-wrap">
-                  <span
-                    style={{
-                      display: 'block',
-                      marginBottom: 6,
-                      font: `700 10px ${UI_FONT}`,
-                      letterSpacing: '.12em',
-                      color: '#8A8577',
-                    }}
-                  >
-                    PROCESSING MAP
-                  </span>
-                  <MapPane fullscreen className="fullscreen-map" />
-                </div>
-              </>
+              <div className="fullscreen-map-wrap">
+                <MapPane fullscreen className="fullscreen-map" />
+              </div>
             ) : stage.sourceKind === 'video' ? (
               <div className="fullscreen-canvas-wrap fullscreen-canvas-wrap-video">
                 <canvas
