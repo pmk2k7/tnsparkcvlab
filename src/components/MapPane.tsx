@@ -33,7 +33,7 @@ import {
 } from '../lib/satellite';
 import { fetchRainRadar, formatRadarTime, RADAR_ATTRIBUTION } from '../lib/radar';
 import { buildLiveWeatherBrief, tamilDirection } from '../lib/weatherBrief';
-import { downloadSatMapPng } from '../lib/mapExport';
+import { downloadSatMapGif, downloadSatMapPng, type MapExportParams } from '../lib/mapExport';
 
 function formatDayLabel(isoDate: string, index: number): string {
   if (index === 0) return 'Today';
@@ -1762,74 +1762,106 @@ export function MapPane({
     setCtxMenu({ x, y, lat: ll.lat, lon: ll.lng });
   };
 
-  const handleDownloadSnapshot = async () => {
+  const buildExportParams = (): MapExportParams | null => {
     const map = mapRef.current;
     const host = hostRef.current;
-    if (!map || !host || savingImage) return;
+    if (!map || !host) return null;
+    const fc = mapState.forecast;
+    const hr = mapState.selectedHour;
+    const s10 = fc
+      ? (fc.hourly.wind_speed_10m[hr] ?? fc.current?.wind_speed_10m ?? NaN)
+      : NaN;
+    const d10From = fc
+      ? (fc.hourly.wind_direction_10m[hr] ?? fc.current?.wind_direction_10m ?? NaN)
+      : NaN;
+    const surfaceWind =
+      Number.isFinite(s10) && Number.isFinite(d10From)
+        ? { speedKmh: s10, bearing: ((d10From + 180) % 360 + 360) % 360 }
+        : null;
+    const steering = fc ? getCloudWind(fc, hr) : null;
+    const activeSat = mapState.satelliteClouds;
+    const activeSatFrame =
+      activeSat?.frames[Math.min(activeSat.frames.length - 1, Math.max(0, mapState.satelliteFrame))];
+    const locationLabel =
+      mapState.locationName ?? `${mapState.lat.toFixed(2)}°N, ${mapState.lon.toFixed(2)}°E`;
+    const showBrief = Boolean(mapState.windOverlay || mapState.windFlow || activeSat);
+    const brief = showBrief
+      ? buildLiveWeatherBrief({
+          lat: mapState.lat,
+          lon: mapState.lon,
+          locationName: mapState.locationName,
+          forecast: fc,
+          hour: hr,
+          satelliteMetrics: activeSatFrame?.metrics ?? null,
+          satelliteTimeLabel: activeSatFrame ? formatSatelliteTime(activeSatFrame.time) : null,
+          cloudPath: mapState.cloudPath,
+        })
+      : null;
+
+    return {
+      map,
+      hostEl: host,
+      layer: mapState.layer,
+      targetLat: mapState.lat,
+      targetLon: mapState.lon,
+      locationLabel,
+      satSet: activeSat,
+      satFrameIndex: mapState.satelliteFrame,
+      satOpacity: mapState.satelliteOpacity,
+      cloudDataUrl: mapState.cloudDataUrl,
+      cloudBounds: mapState.cloudBounds,
+      cloudOpacity: mapState.opacity,
+      cloudPath: mapState.cloudPath,
+      windOverlay: mapState.windOverlay,
+      windFlow: mapState.windFlow,
+      surfaceWind,
+      steeringWind: steering
+        ? { speedKmh: steering.speedKmh, bearing: steering.bearing, level: steering.level }
+        : null,
+      measurePoints: mapState.measurePoints,
+      drawings: mapState.drawings,
+      brief,
+      showBrief,
+    };
+  };
+
+  const handleDownloadSnapshot = async () => {
+    if (savingImage) return;
+    const params = buildExportParams();
+    if (!params) return;
     setCtxMenu(null);
     setSavingImage(true);
     setSaveNote('படம் உருவாக்கப்படுகிறது…');
     try {
-      const fc = mapState.forecast;
-      const hr = mapState.selectedHour;
-      const s10 = fc
-        ? (fc.hourly.wind_speed_10m[hr] ?? fc.current?.wind_speed_10m ?? NaN)
-        : NaN;
-      const d10From = fc
-        ? (fc.hourly.wind_direction_10m[hr] ?? fc.current?.wind_direction_10m ?? NaN)
-        : NaN;
-      const surfaceWind =
-        Number.isFinite(s10) && Number.isFinite(d10From)
-          ? { speedKmh: s10, bearing: ((d10From + 180) % 360 + 360) % 360 }
-          : null;
-      const steering = fc ? getCloudWind(fc, hr) : null;
-      const activeSat = mapState.satelliteClouds;
-      const activeSatFrame = activeSat?.frames[Math.min(activeSat.frames.length - 1, Math.max(0, mapState.satelliteFrame))];
-      const locationLabel =
-        mapState.locationName ?? `${mapState.lat.toFixed(2)}°N, ${mapState.lon.toFixed(2)}°E`;
-      const showBrief = Boolean(mapState.windOverlay || mapState.windFlow || activeSat);
-      const brief = showBrief
-        ? buildLiveWeatherBrief({
-            lat: mapState.lat,
-            lon: mapState.lon,
-            locationName: mapState.locationName,
-            forecast: fc,
-            hour: hr,
-            satelliteMetrics: activeSatFrame?.metrics ?? null,
-            satelliteTimeLabel: activeSatFrame ? formatSatelliteTime(activeSatFrame.time) : null,
-            cloudPath: mapState.cloudPath,
-          })
-        : null;
-
-      await downloadSatMapPng({
-        map,
-        hostEl: host,
-        layer: mapState.layer,
-        targetLat: mapState.lat,
-        targetLon: mapState.lon,
-        locationLabel,
-        satSet: activeSat,
-        satFrameIndex: mapState.satelliteFrame,
-        satOpacity: mapState.satelliteOpacity,
-        cloudDataUrl: mapState.cloudDataUrl,
-        cloudBounds: mapState.cloudBounds,
-        cloudOpacity: mapState.opacity,
-        cloudPath: mapState.cloudPath,
-        windOverlay: mapState.windOverlay,
-        windFlow: mapState.windFlow,
-        surfaceWind,
-        steeringWind: steering
-          ? { speedKmh: steering.speedKmh, bearing: steering.bearing, level: steering.level }
-          : null,
-        measurePoints: mapState.measurePoints,
-        drawings: mapState.drawings,
-        brief,
-        showBrief,
-      });
+      await downloadSatMapPng(params);
       setSaveNote('✓ படம் சேமிக்கப்பட்டது');
       window.setTimeout(() => setSaveNote(null), 2600);
     } catch (error) {
       setSaveNote(`பிழை: ${error instanceof Error ? error.message : 'Download failed'}`);
+      window.setTimeout(() => setSaveNote(null), 3200);
+    } finally {
+      setSavingImage(false);
+    }
+  };
+
+  const handleDownloadGif = async () => {
+    if (savingImage) return;
+    const params = buildExportParams();
+    if (!params) return;
+    setCtxMenu(null);
+    setSavingImage(true);
+    setSaveNote('GIF உருவாக்கப்படுகிறது… 0/8');
+    try {
+      await downloadSatMapGif(params, {
+        frameCount: 8,
+        delayMs: 550,
+        maxWidth: 780,
+        onProgress: (curr, total) => setSaveNote(`GIF உருவாக்கப்படுகிறது… ${curr}/${total}`),
+      });
+      setSaveNote('✓ 8-காட்சி GIF சேமிக்கப்பட்டது');
+      window.setTimeout(() => setSaveNote(null), 2800);
+    } catch (error) {
+      setSaveNote(`பிழை: ${error instanceof Error ? error.message : 'GIF failed'}`);
       window.setTimeout(() => setSaveNote(null), 3200);
     } finally {
       setSavingImage(false);
@@ -2060,8 +2092,12 @@ export function MapPane({
         <div
           className="sat-ctx-menu"
           role="menu"
+          tabIndex={-1}
           style={{ left: ctxMenu.x, top: ctxMenu.y }}
           onClick={(e) => e.stopPropagation()}
+          onKeyDown={(e) => {
+            if (e.key === 'Escape') setCtxMenu(null);
+          }}
         >
           <button
             type="button"
@@ -2082,6 +2118,15 @@ export function MapPane({
           >
             <span>💾</span>
             <span>{savingImage ? 'சேமிக்கிறது…' : 'படமாக சேமி (Download PNG)'}</span>
+          </button>
+          <button
+            type="button"
+            role="menuitem"
+            disabled={savingImage}
+            onClick={() => void handleDownloadGif()}
+          >
+            <span>🎞</span>
+            <span>{savingImage ? 'உருவாக்குகிறது…' : 'அனிமேஷன் GIF சேமி (8 காட்சிகள்)'}</span>
           </button>
           <div className="sat-ctx-sep" />
           <button

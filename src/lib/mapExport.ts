@@ -5,6 +5,7 @@ import { formatSatelliteTime } from './satellite';
 import type { LiveWeatherBrief } from './weatherBrief';
 import { tamilDirection } from './weatherBrief';
 import { destination, haversineDistanceKm } from './weather';
+import { encodeAnimatedGifBytes } from './gifEncoder';
 
 export type MapExportParams = {
   map: L.Map;
@@ -28,6 +29,10 @@ export type MapExportParams = {
   drawings: MapDrawing[];
   brief: LiveWeatherBrief | null;
   showBrief: boolean;
+  /** Optional dash offset for animating dotted wind flow in GIF frames. */
+  windFlowDashOffset?: number;
+  /** Optional label like "1/8" stamped on animated GIF frames. */
+  frameLabel?: string;
 };
 
 function loadImage(src: string): Promise<HTMLImageElement | null> {
@@ -353,6 +358,8 @@ async function renderScene(params: MapExportParams, includeExternalTiles: boolea
     drawings,
     brief,
     showBrief,
+    windFlowDashOffset = 0,
+    frameLabel,
   } = params;
 
   const width = Math.max(320, Math.round(hostEl.clientWidth));
@@ -473,6 +480,7 @@ async function renderScene(params: MapExportParams, includeExternalTiles: boolea
 
       ctx.save();
       ctx.setLineDash([4, 10]);
+      ctx.lineDashOffset = windFlowDashOffset;
       ctx.lineCap = 'round';
       ctx.beginPath();
       linePts.forEach((p, i) => (i === 0 ? ctx.moveTo(p.x, p.y) : ctx.lineTo(p.x, p.y)));
@@ -640,7 +648,8 @@ async function renderScene(params: MapExportParams, includeExternalTiles: boolea
     hour12: false,
   });
   const satTime = satFrame ? ` · Himawari-9 ${formatSatelliteTime(satFrame.time)} IST` : '';
-  const stamp = `TN SPARK CV Lab · SAT Map · ${locationLabel} · ${istNow} IST${satTime}`;
+  const frameTag = frameLabel ? ` · ${frameLabel}` : '';
+  const stamp = `TN SPARK CV Lab · SAT Map · ${locationLabel} · ${istNow} IST${satTime}${frameTag}`;
   ctx.save();
   ctx.font = '700 11px "Segoe UI", system-ui, sans-serif';
   const tw = Math.min(width - 24, ctx.measureText(stamp).width + 20);
@@ -674,6 +683,50 @@ async function renderScene(params: MapExportParams, includeExternalTiles: boolea
   ctx.textAlign = 'left';
   ctx.textBaseline = 'middle';
   ctx.fillText(attr, 16, height - 14);
+  ctx.restore();
+
+  // 15. Subtle repeating diagonal watermark: "TNSPARK CV Lab"
+  ctx.save();
+  const wmText = 'TNSPARK CV Lab';
+  ctx.font = '800 18px "Segoe UI", system-ui, sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  const stepX = 240;
+  const stepY = 150;
+  const angle = (-24 * Math.PI) / 180;
+  for (let y = -stepY; y < height + stepY; y += stepY) {
+    const offsetX = (Math.floor(y / stepY) % 2) * (stepX / 2);
+    for (let x = -stepX; x < width + stepX; x += stepX) {
+      ctx.save();
+      ctx.translate(x + offsetX, y);
+      ctx.rotate(angle);
+      ctx.strokeStyle = 'rgba(15, 23, 42, 0.14)';
+      ctx.lineWidth = 2.5;
+      ctx.strokeText(wmText, 0, 0);
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.22)';
+      ctx.fillText(wmText, 0, 0);
+      ctx.restore();
+    }
+  }
+  ctx.restore();
+
+  // 16. Crisp corner watermark badge (bottom-left, above attribution)
+  ctx.save();
+  ctx.font = '800 12px "Segoe UI", system-ui, sans-serif';
+  const badgeText = 'TNSPARK CV Lab';
+  const bw = ctx.measureText(badgeText).width + 20;
+  const bx = 10;
+  const by = height - 50;
+  drawRoundedRect(ctx, bx, by, bw, 23, 6);
+  ctx.fillStyle = 'rgba(15, 23, 42, 0.78)';
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(255, 255, 255, 0.35)';
+  ctx.lineWidth = 1;
+  ctx.stroke();
+  ctx.fillStyle = '#f8fafc';
+  ctx.textAlign = 'left';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(badgeText, bx + 10, by + 12);
   ctx.restore();
 
   return canvas;
@@ -713,4 +766,98 @@ export async function downloadSatMapPng(params: MapExportParams): Promise<boolea
     const fallback = await renderScene(params, false);
     return triggerDownload(fallback);
   }
+}
+
+/**
+ * Capture an 8-frame looping animated GIF (`.gif`) of the SAT map, advancing
+ * through Himawari-9 cloud frames (when available) and animating dotted wind
+ * flow lines. Every frame carries the `TNSPARK CV Lab` watermark.
+ */
+export async function downloadSatMapGif(
+  params: MapExportParams,
+  options: {
+    frameCount?: number;
+    delayMs?: number;
+    maxWidth?: number;
+    onProgress?: (current: number, total: number) => void;
+  } = {},
+): Promise<boolean> {
+  const frameCount = Math.max(2, Math.min(12, Math.round(options.frameCount ?? 8)));
+  const delayMs = Math.max(200, Math.round(options.delayMs ?? 550));
+  const maxWidth = Math.max(360, Math.round(options.maxWidth ?? 780));
+
+  const safeName =
+    params.locationLabel
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, '-')
+      .replace(/^-|-$/g, '')
+      .slice(0, 32) || 'map';
+  const stamp = new Date().toISOString().slice(0, 16).replace(/[:T]/g, '-');
+  const filename = `tnspark-sat-${safeName}-${frameCount}frames-${stamp}.gif`;
+
+  const satTotal = params.satSet?.frames.length ?? 0;
+
+  const buildFrames = async (includeExternalTiles: boolean) => {
+    const frames: Array<{ rgba: Uint8ClampedArray; delayMs: number }> = [];
+    let gifW = 0;
+    let gifH = 0;
+    const scaleCanvas = document.createElement('canvas');
+    const scaleCtx = scaleCanvas.getContext('2d');
+    if (!scaleCtx) throw new Error('Canvas 2D context is not available.');
+
+    for (let i = 0; i < frameCount; i += 1) {
+      options.onProgress?.(i + 1, frameCount);
+      const satIndex =
+        satTotal >= 2
+          ? Math.round((i / (frameCount - 1)) * (satTotal - 1))
+          : params.satFrameIndex;
+      const dashOffset = -((i * 14) / frameCount) * 2;
+      const canvas = await renderScene(
+        {
+          ...params,
+          satFrameIndex: satIndex,
+          windFlowDashOffset: dashOffset,
+          frameLabel: `${i + 1}/${frameCount}`,
+        },
+        includeExternalTiles,
+      );
+
+      if (i === 0) {
+        const ratio = Math.min(1, maxWidth / canvas.width);
+        gifW = Math.max(160, Math.round(canvas.width * ratio));
+        gifH = Math.max(120, Math.round(canvas.height * ratio));
+        scaleCanvas.width = gifW;
+        scaleCanvas.height = gifH;
+      }
+
+      scaleCtx.clearRect(0, 0, gifW, gifH);
+      scaleCtx.drawImage(canvas, 0, 0, gifW, gifH);
+      const imgData = scaleCtx.getImageData(0, 0, gifW, gifH);
+      frames.push({ rgba: imgData.data, delayMs });
+
+      // Yield to keep the UI responsive while rendering 8 frames.
+      await new Promise((r) => window.setTimeout(r, 0));
+    }
+
+    return { gifW, gifH, frames };
+  };
+
+  let built: { gifW: number; gifH: number; frames: Array<{ rgba: Uint8ClampedArray; delayMs: number }> };
+  try {
+    built = await buildFrames(true);
+  } catch {
+    built = await buildFrames(false);
+  }
+
+  const bytes = encodeAnimatedGifBytes(built.gifW, built.gifH, built.frames);
+  const blob = new Blob([bytes.buffer as ArrayBuffer], { type: 'image/gif' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  window.setTimeout(() => URL.revokeObjectURL(url), 5000);
+  return true;
 }
