@@ -1,4 +1,4 @@
-import { describe, expect, it, beforeEach } from 'vitest';
+import { describe, expect, it, beforeEach, vi, afterEach } from 'vitest';
 import {
   analyzeSpaceImage,
   buildSpaceReportCsv,
@@ -6,6 +6,7 @@ import {
   computeCraterDistribution,
   computeRadialProfile,
   enhanceSpaceImage,
+  fetchSpaceImageCandidates,
   findSpaceFeatures,
   spaceState,
 } from '../src/lib/space';
@@ -32,6 +33,10 @@ function makeImageData(
 describe('SPC space analysis helpers', () => {
   beforeEach(() => {
     spaceState.reset();
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
   });
 
   it('detects bright stars on a dark sky background', () => {
@@ -145,5 +150,74 @@ describe('SPC space analysis helpers', () => {
     expect(csv).toContain('Metric,Value');
     expect(csv).toContain('"Stars detected","9"');
     expect(csv).toContain('"Est. temp (K)","5800"');
+  });
+
+  it('fetches real NASA candidates for preset moon ignoring default query text and upgrades http to https', async () => {
+    const fetchMock = vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+      const url = String(input);
+      if (url.includes('images-api.nasa.gov')) {
+        expect(url).toContain('lunar');
+        expect(url).not.toContain('Chandrayaan');
+        return new Response(
+          JSON.stringify({
+            collection: {
+              items: [
+                {
+                  data: [{ title: 'Tycho Crater', date_created: '2024-01-02T00:00:00Z', center: 'GSFC' }],
+                  links: [{ render: 'image', href: 'http://images-assets.nasa.gov/image/tycho.jpg' }],
+                },
+              ],
+            },
+          }),
+          { status: 200 },
+        );
+      }
+      return new Response(JSON.stringify({ query: { pages: {} } }), { status: 200 });
+    });
+
+    const candidates = await fetchSpaceImageCandidates('moon', 'Chandrayaan-3');
+    expect(fetchMock).toHaveBeenCalled();
+    expect(candidates.length).toBeGreaterThanOrEqual(1);
+    expect(candidates[0].title).toBe('Tycho Crater');
+    expect(candidates[0].imageUrl).toBe('https://images-assets.nasa.gov/image/tycho.jpg');
+  });
+
+  it('fetches real ISRO candidates from Wikimedia Commons with origin=* CORS', async () => {
+    const fetchMock = vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+      const url = String(input);
+      if (url.includes('commons.wikimedia.org')) {
+        expect(url).toContain('origin=*');
+        expect(url).toContain('Chandrayaan-3');
+        return new Response(
+          JSON.stringify({
+            query: {
+              pages: {
+                '1': {
+                  title: 'File:Chandrayaan-3 Vikram Lander.jpg',
+                  imageinfo: [
+                    {
+                      mime: 'image/jpeg',
+                      thumburl: 'https://upload.wikimedia.org/wikipedia/commons/thumb/vikram.jpg',
+                      extmetadata: {
+                        ImageDescription: { value: '<p>ISRO Vikram lander</p>' },
+                        DateTimeOriginal: { value: '2023-08-23' },
+                      },
+                    },
+                  ],
+                },
+              },
+            },
+          }),
+          { status: 200 },
+        );
+      }
+      return new Response(JSON.stringify({ collection: { items: [] } }), { status: 200 });
+    });
+
+    const candidates = await fetchSpaceImageCandidates('isro_mission', 'Chandrayaan-3');
+    expect(fetchMock).toHaveBeenCalled();
+    expect(candidates[0].title).toBe('Chandrayaan-3 Vikram Lander');
+    expect(candidates[0].source).toContain('ISRO / Wikimedia Commons');
+    expect(candidates[0].imageUrl).toContain('upload.wikimedia.org');
   });
 });

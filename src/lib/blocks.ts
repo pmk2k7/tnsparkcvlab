@@ -2623,6 +2623,7 @@ Blockly.common.defineBlocks({
             ['Galaxy', 'galaxy'],
             ['Nebula', 'nebula'],
             ['ISS (Earth view)', 'iss'],
+            ['Offline Demo (no internet)', 'demo_offline'],
           ]),
           'SOURCE',
         )
@@ -2632,7 +2633,7 @@ Blockly.common.defineBlocks({
       this.setNextStatement(true, null);
       this.setStyle('spc_style');
       this.setTooltip(
-        'Load a real NASA or ISRO space image directly onto the stage. For "NASA Search" or "ISRO Mission", type any mission or object name.',
+        'Load a real NASA or ISRO space image directly onto the stage. The query box is used for "NASA Search" and "ISRO Mission". Choose "Offline Demo" only when you have no internet.',
       );
     },
   },

@@ -28,7 +28,7 @@ import {
   enhanceSpaceImage,
   exportSpaceReport,
   fetchSpaceData,
-  fetchSpaceImageMeta,
+  fetchSpaceImageCandidates,
   findSpaceFeatures,
   generateFallbackSpaceCanvas,
   loadSpaceImageElement,
@@ -2190,41 +2190,10 @@ export class Runner {
         const source = String(block.getFieldValue('SOURCE') ?? 'apod') as SpaceImageSource;
         const query = String(block.getFieldValue('QUERY') ?? '');
         mapState.deactivate();
-        this.hooks.log('Fetching space image from NASA / ISRO archive…', 'info');
-        try {
-          const meta = await fetchSpaceImageMeta(source, query, this.signal);
-          let img: HTMLImageElement;
-          let finalMeta = meta;
-          try {
-            img = await loadSpaceImageElement(meta.imageUrl, this.signal);
-          } catch (corsErr) {
-            if (corsErr instanceof Error && corsErr.name === 'AbortError') throw corsErr;
-            // apod.nasa.gov often blocks CORS; fall back to NASA Images Archive (CORS-friendly)
-            if (source === 'apod') {
-              this.hooks.log('APOD image blocked by CORS — switching to NASA Image Archive…', 'warn');
-              finalMeta = await fetchSpaceImageMeta('nasa_search', 'galaxy nebula stars', this.signal);
-              img = await loadSpaceImageElement(finalMeta.imageUrl, this.signal);
-            } else {
-              throw corsErr;
-            }
-          }
-          stage.setImage(img, finalMeta.title);
-          spaceState.setImageMeta({
-            ...finalMeta,
-            width: stage.width,
-            height: stage.height,
-          });
-          if (stage.frame) {
-            const stats = analyzeSpaceImage(stage.frame);
-            spaceState.stats = { ...stats, starCount: 0, craterCount: 0, brightCount: 0 };
-          }
-          this.hooks.log(`Loaded: ${finalMeta.title} (${finalMeta.source})`, 'ok');
-        } catch (error) {
-          if (error instanceof StopSignal) throw error;
-          if (error instanceof Error && error.name === 'AbortError') throw new StopSignal();
-          const msg = error instanceof Error ? error.message : String(error);
-          this.hooks.log(`Space image fetch failed (${msg}) — loading built-in demo image.`, 'warn');
-          const { canvas, meta } = generateFallbackSpaceCanvas(source);
+
+        // Explicit offline demo mode only when the user selects it.
+        if (source === 'demo_offline') {
+          const { canvas, meta } = generateFallbackSpaceCanvas('nebula');
           stage.setImage(canvas, meta.title);
           spaceState.setImageMeta({
             ...meta,
@@ -2235,7 +2204,57 @@ export class Runner {
             const stats = analyzeSpaceImage(stage.frame);
             spaceState.stats = { ...stats, starCount: 0, craterCount: 0, brightCount: 0 };
           }
-          this.hooks.log(`Loaded demo: ${meta.title}`, 'ok');
+          this.hooks.log(`Loaded offline demo: ${meta.title}`, 'info');
+          break;
+        }
+
+        this.hooks.log('Fetching real space image from NASA / ISRO archive…', 'info');
+        try {
+          const candidates = await fetchSpaceImageCandidates(source, query, this.signal);
+          let loadedImg: HTMLImageElement | null = null;
+          let loadedMeta: (typeof candidates)[number] | null = null;
+          let lastError = '';
+
+          // Try every real candidate until one loads cleanly with CORS.
+          for (const candidate of candidates) {
+            this.checkAborted();
+            try {
+              const img = await loadSpaceImageElement(candidate.imageUrl, this.signal);
+              loadedImg = img;
+              loadedMeta = candidate;
+              break;
+            } catch (err) {
+              if (err instanceof StopSignal) throw err;
+              if (err instanceof Error && err.name === 'AbortError') throw new StopSignal();
+              lastError = err instanceof Error ? err.message : String(err);
+            }
+          }
+
+          if (!loadedImg || !loadedMeta) {
+            throw new Error(
+              lastError || `Tried ${candidates.length} real image(s), none could be loaded (CORS/network).`,
+            );
+          }
+
+          stage.setImage(loadedImg, loadedMeta.title);
+          spaceState.setImageMeta({
+            ...loadedMeta,
+            width: stage.width,
+            height: stage.height,
+          });
+          if (stage.frame) {
+            const stats = analyzeSpaceImage(stage.frame);
+            spaceState.stats = { ...stats, starCount: 0, craterCount: 0, brightCount: 0 };
+          }
+          this.hooks.log(`Loaded real image: ${loadedMeta.title} (${loadedMeta.source})`, 'ok');
+        } catch (error) {
+          if (error instanceof StopSignal) throw error;
+          if (error instanceof Error && error.name === 'AbortError') throw new StopSignal();
+          const msg = error instanceof Error ? error.message : String(error);
+          this.hooks.log(
+            `Could not load real NASA/ISRO image: ${msg}. Check internet connection or try another query.`,
+            'error',
+          );
         }
         break;
       }

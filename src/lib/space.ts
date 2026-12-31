@@ -16,7 +16,8 @@ export type SpaceImageSource =
   | 'sun'
   | 'galaxy'
   | 'nebula'
-  | 'iss';
+  | 'iss'
+  | 'demo_offline';
 
 export type SpaceImageMeta = {
   title: string;
@@ -310,9 +311,9 @@ function luminance(r: number, g: number, b: number): number {
 /* Image Fetching (NASA APOD & NASA/ISRO Image Library)               */
 /* ------------------------------------------------------------------ */
 
-const PRESET_QUERIES: Record<Exclude<SpaceImageSource, 'apod'>, string> = {
+const PRESET_QUERIES: Record<Exclude<SpaceImageSource, 'apod' | 'demo_offline'>, string> = {
   nasa_search: 'James Webb nebula',
-  isro_mission: 'Chandrayaan ISRO moon',
+  isro_mission: 'Chandrayaan-3 ISRO',
   moon: 'lunar craters moon surface',
   mars: 'Mars rover surface',
   sun: 'solar flare SDO sun',
@@ -322,14 +323,30 @@ const PRESET_QUERIES: Record<Exclude<SpaceImageSource, 'apod'>, string> = {
 };
 
 function resolveQuery(source: SpaceImageSource, customQuery: string): string {
+  if (source === 'apod' || source === 'demo_offline') return '';
   const trimmed = customQuery.trim();
-  if (trimmed.length > 0 && (source === 'nasa_search' || source === 'isro_mission')) {
-    return source === 'isro_mission' && !trimmed.toLowerCase().includes('isro')
-      ? `${trimmed} ISRO`
-      : trimmed;
+  // Only apply the free-text query box to NASA Search / ISRO Mission.
+  // Preset choices (Moon, Mars, Sun, Galaxy, Nebula, ISS) always use their
+  // dedicated astronomy query so the default "Chandrayaan-3" text never hijacks them.
+  if (source === 'nasa_search') {
+    return trimmed.length > 0 ? trimmed : PRESET_QUERIES.nasa_search;
   }
-  if (source === 'apod') return '';
-  return trimmed.length > 0 ? trimmed : PRESET_QUERIES[source];
+  if (source === 'isro_mission') {
+    if (trimmed.length === 0) return PRESET_QUERIES.isro_mission;
+    return trimmed.toLowerCase().includes('isro') ? trimmed : `${trimmed} ISRO`;
+  }
+  return PRESET_QUERIES[source];
+}
+
+function toHttpsUrl(rawUrl: string): string {
+  if (rawUrl.startsWith('http://')) {
+    return 'https://' + rawUrl.slice('http://'.length);
+  }
+  return rawUrl;
+}
+
+function stripHtml(text: string): string {
+  return text.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim();
 }
 
 export async function fetchSpaceImageMeta(
@@ -337,43 +354,143 @@ export async function fetchSpaceImageMeta(
   customQuery: string,
   signal?: AbortSignal,
 ): Promise<SpaceImageMeta> {
+  const candidates = await fetchSpaceImageCandidates(source, customQuery, signal);
+  if (candidates.length === 0) {
+    throw new Error(`No real space images found for "${source}"`);
+  }
+  return candidates[0];
+}
+
+/**
+ * Fetch multiple real candidate images from NASA & ISRO/Wikimedia Commons
+ * archives so the executor can try the next real image if one URL fails CORS
+ * or returns 404. Never returns fake/generated demo images.
+ */
+export async function fetchSpaceImageCandidates(
+  source: SpaceImageSource,
+  customQuery: string,
+  signal?: AbortSignal,
+): Promise<SpaceImageMeta[]> {
+  if (source === 'demo_offline') return [];
+
+  const candidates: SpaceImageMeta[] = [];
+  const errors: string[] = [];
+
   if (source === 'apod') {
     const todayKey = `apod_${new Date().toISOString().slice(0, 10)}`;
     const cached = readCache<SpaceImageMeta>(todayKey, 12 * 60 * 60 * 1000);
-    if (cached) return cached;
-
-    const apiKey = encodeURIComponent(spaceState.getApiKey());
-    const res = await fetch(`https://api.nasa.gov/planetary/apod?api_key=${apiKey}`, { signal });
-    if (!res.ok) throw new Error(`NASA APOD error (${res.status}). Tip: set your own NASA API key or try a NASA Search preset.`);
-    const json = (await res.json()) as {
-      title?: string;
-      date?: string;
-      explanation?: string;
-      url?: string;
-      media_type?: string;
-      copyright?: string;
-    };
-    if (json.media_type && json.media_type !== 'image') {
-      // Fallback to a NASA image search if today's APOD happens to be a video
-      return fetchFromNasaLibrary('galaxy nebula astronomy', 'NASA APOD (image fallback)', signal);
+    if (cached) {
+      candidates.push(cached);
+    } else {
+      try {
+        const apiKey = encodeURIComponent(spaceState.getApiKey());
+        const res = await fetch(`https://api.nasa.gov/planetary/apod?api_key=${apiKey}`, { signal });
+        if (!res.ok) {
+          throw new Error(`NASA APOD HTTP ${res.status}`);
+        }
+        const json = (await res.json()) as {
+          title?: string;
+          date?: string;
+          explanation?: string;
+          url?: string;
+          media_type?: string;
+          copyright?: string;
+        };
+        if (json.media_type === 'image' && json.url) {
+          const meta: SpaceImageMeta = {
+            title: json.title ?? 'NASA APOD',
+            date: json.date ?? '',
+            source: json.copyright ? `NASA APOD · ${json.copyright}` : 'NASA APOD',
+            description: (json.explanation ?? '').slice(0, 260),
+            imageUrl: toHttpsUrl(json.url),
+            width: 0,
+            height: 0,
+          };
+          writeCache(todayKey, meta);
+          candidates.push(meta);
+        }
+        // Also search NASA Image Library by APOD title so if apod.nasa.gov blocks
+        // CORS we immediately load a real, CORS-enabled NASA archive photo.
+        if (json.title) {
+          try {
+            const matches = await fetchCandidatesFromNasaLibrary(
+              json.title,
+              'NASA Image Library',
+              signal,
+            );
+            candidates.push(...matches);
+          } catch {
+            // ignore secondary search failure
+          }
+        }
+      } catch (err) {
+        if (err instanceof Error && err.name === 'AbortError') throw err;
+        errors.push(err instanceof Error ? err.message : String(err));
+      }
     }
-    if (!json.url) throw new Error('NASA APOD returned no image URL');
-    const meta: SpaceImageMeta = {
-      title: json.title ?? 'NASA APOD',
-      date: json.date ?? '',
-      source: json.copyright ? `NASA APOD · ${json.copyright}` : 'NASA APOD',
-      description: (json.explanation ?? '').slice(0, 260),
-      imageUrl: json.url,
-      width: 0,
-      height: 0,
-    };
-    writeCache(todayKey, meta);
-    return meta;
+
+    // Secondary CORS-enabled real NASA space archive candidates for APOD
+    if (candidates.length < 2) {
+      try {
+        const extra = await fetchCandidatesFromNasaLibrary(
+          'James Webb galaxy nebula',
+          'NASA Image Library',
+          signal,
+        );
+        candidates.push(...extra);
+      } catch (err) {
+        if (err instanceof Error && err.name === 'AbortError') throw err;
+        errors.push(err instanceof Error ? err.message : String(err));
+      }
+    }
+    if (candidates.length === 0) {
+      throw new Error(errors.join('; ') || 'No real NASA APOD images available');
+    }
+    return candidates;
   }
 
   const query = resolveQuery(source, customQuery);
-  const label = source === 'isro_mission' ? 'ISRO / NASA Archive' : 'NASA Image Library';
-  return fetchFromNasaLibrary(query, label, signal);
+
+  // For ISRO missions, Wikimedia Commons has official real ISRO photographs
+  // (Chandrayaan-3, Vikram, Pragyan, Aditya-L1, Mangalyaan, PSLV) with full CORS.
+  if (source === 'isro_mission') {
+    try {
+      const wiki = await fetchCandidatesFromWikimedia(query, 'ISRO / Wikimedia Commons', signal);
+      candidates.push(...wiki);
+    } catch (err) {
+      if (err instanceof Error && err.name === 'AbortError') throw err;
+      errors.push(err instanceof Error ? err.message : String(err));
+    }
+    try {
+      const nasa = await fetchCandidatesFromNasaLibrary(query, 'NASA / ISRO Archive', signal);
+      candidates.push(...nasa);
+    } catch (err) {
+      if (err instanceof Error && err.name === 'AbortError') throw err;
+      errors.push(err instanceof Error ? err.message : String(err));
+    }
+  } else {
+    // NASA Image & Video Library first (CORS enabled via images-assets.nasa.gov)
+    try {
+      const nasa = await fetchCandidatesFromNasaLibrary(query, 'NASA Image Library', signal);
+      candidates.push(...nasa);
+    } catch (err) {
+      if (err instanceof Error && err.name === 'AbortError') throw err;
+      errors.push(err instanceof Error ? err.message : String(err));
+    }
+    // Wikimedia Commons as a second real, CORS-enabled astronomy image source
+    try {
+      const wiki = await fetchCandidatesFromWikimedia(query, 'Wikimedia Commons', signal);
+      candidates.push(...wiki);
+    } catch (err) {
+      if (err instanceof Error && err.name === 'AbortError') throw err;
+      errors.push(err instanceof Error ? err.message : String(err));
+    }
+  }
+
+  if (candidates.length === 0) {
+    throw new Error(errors.join('; ') || `No real space images found for "${query}"`);
+  }
+  return candidates;
 }
 
 type NasaSearchItem = {
@@ -390,36 +507,117 @@ type NasaSearchItem = {
   }>;
 };
 
-async function fetchFromNasaLibrary(
+async function fetchCandidatesFromNasaLibrary(
   query: string,
   sourceLabel: string,
   signal?: AbortSignal,
-): Promise<SpaceImageMeta> {
-  const url = `https://images-api.nasa.gov/search?q=${encodeURIComponent(query)}&media_type=image&page_size=8`;
+): Promise<SpaceImageMeta[]> {
+  const url = `https://images-api.nasa.gov/search?q=${encodeURIComponent(query)}&media_type=image&page_size=12`;
   const res = await fetch(url, { signal });
-  if (!res.ok) throw new Error(`NASA Images API error (${res.status})`);
+  if (!res.ok) throw new Error(`NASA Images API HTTP ${res.status}`);
   const json = (await res.json()) as {
     collection?: { items?: NasaSearchItem[] };
   };
   const items = json.collection?.items ?? [];
+  const results: SpaceImageMeta[] = [];
   for (const item of items) {
     const link = item.links?.find((l) => l.render === 'image' && l.href);
     if (!link?.href) continue;
     const meta = item.data?.[0];
-    return {
+    results.push({
       title: meta?.title ?? query,
       date: (meta?.date_created ?? '').slice(0, 10),
       source: meta?.center ? `${sourceLabel} · ${meta.center}` : sourceLabel,
       description: (meta?.description ?? '').slice(0, 260),
-      imageUrl: link.href,
+      imageUrl: toHttpsUrl(link.href),
       width: 0,
       height: 0,
-    };
+    });
   }
-  throw new Error(`No space images found for "${query}"`);
+  return results;
 }
 
-export function loadSpaceImageElement(url: string, signal?: AbortSignal): Promise<HTMLImageElement> {
+type WikimediaPage = {
+  title?: string;
+  imageinfo?: Array<{
+    url?: string;
+    thumburl?: string;
+    mime?: string;
+    extmetadata?: {
+      ImageDescription?: { value?: string };
+      DateTimeOriginal?: { value?: string };
+      Artist?: { value?: string };
+    };
+  }>;
+};
+
+async function fetchCandidatesFromWikimedia(
+  query: string,
+  sourceLabel: string,
+  signal?: AbortSignal,
+): Promise<SpaceImageMeta[]> {
+  const url =
+    `https://commons.wikimedia.org/w/api.php?action=query&generator=search` +
+    `&gsrnamespace=6&gsrlimit=12&gsrsearch=${encodeURIComponent(query)}` +
+    `&prop=imageinfo&iiprop=url|mime|extmetadata&iiurlwidth=900&format=json&origin=*`;
+  const res = await fetch(url, { signal });
+  if (!res.ok) throw new Error(`Wikimedia API HTTP ${res.status}`);
+  const json = (await res.json()) as {
+    query?: { pages?: Record<string, WikimediaPage> };
+  };
+  const pages = Object.values(json.query?.pages ?? {});
+  const results: SpaceImageMeta[] = [];
+  for (const page of pages) {
+    const info = page.imageinfo?.[0];
+    if (!info) continue;
+    const mime = info.mime ?? '';
+    if (!mime.startsWith('image/jpeg') && !mime.startsWith('image/png') && !mime.startsWith('image/webp')) {
+      continue;
+    }
+    const imgUrl = info.thumburl || info.url;
+    if (!imgUrl) continue;
+    const cleanTitle = (page.title ?? query).replace(/^File:/i, '').replace(/\.[a-z0-9]+$/i, '');
+    const rawDesc = info.extmetadata?.ImageDescription?.value ?? '';
+    const rawDate = info.extmetadata?.DateTimeOriginal?.value ?? '';
+    const artist = stripHtml(info.extmetadata?.Artist?.value ?? '');
+    results.push({
+      title: cleanTitle,
+      date: stripHtml(rawDate).slice(0, 10),
+      source: artist ? `${sourceLabel} · ${artist.slice(0, 40)}` : sourceLabel,
+      description: stripHtml(rawDesc).slice(0, 260),
+      imageUrl: toHttpsUrl(imgUrl),
+      width: 0,
+      height: 0,
+    });
+  }
+  return results;
+}
+
+export async function loadSpaceImageElement(
+  url: string,
+  signal?: AbortSignal,
+): Promise<HTMLImageElement> {
+  const safeUrl = toHttpsUrl(url);
+  // 1) Try standard CORS <img> load first
+  try {
+    return await loadImgViaTag(safeUrl, signal);
+  } catch (tagErr) {
+    if (tagErr instanceof Error && tagErr.name === 'AbortError') throw tagErr;
+  }
+
+  // 2) Fallback: fetch as CORS blob (bypasses poisoned non-CORS browser image cache)
+  const res = await fetch(safeUrl, { mode: 'cors', signal });
+  if (!res.ok) throw new Error(`Image HTTP ${res.status}`);
+  const blob = await res.blob();
+  const objectUrl = URL.createObjectURL(blob);
+  try {
+    return await loadImgViaTag(objectUrl, signal);
+  } finally {
+    URL.revokeObjectURL(objectUrl);
+  }
+}
+
+function loadImgViaTag(url: string, signal?: AbortSignal): Promise<HTMLImageElement> {
   return new Promise((resolve, reject) => {
     const img = new Image();
     img.crossOrigin = 'anonymous';
