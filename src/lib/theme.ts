@@ -9,6 +9,7 @@ export const BLOCK_COLORS = {
   segmentation: '#E4572E',
   humanbody: '#7B2CBF',
   sat: '#2563EB',
+  spc: '#4F46E5',
   model: '#14B8A6',
   object: '#65A30D',
 };
@@ -28,6 +29,7 @@ export const CATEGORY_COLOURS: Record<string, string> = {
   Object: BLOCK_COLORS.object,
   Human: BLOCK_COLORS.humanbody,
   SAT: BLOCK_COLORS.sat,
+  SPC: BLOCK_COLORS.spc,
 };
 
 export function categoryColour(name: string): string {
@@ -78,6 +80,11 @@ export const milkTheme = Blockly.Theme.defineTheme('milklab', {
       colourSecondary: '#1D4ED8',
       colourTertiary: '#1E40AF',
     },
+    spc_style: {
+      colourPrimary: '#4F46E5',
+      colourSecondary: '#4338CA',
+      colourTertiary: '#3730A3',
+    },
     model_style: {
       colourPrimary: '#14B8A6',
       colourSecondary: '#0D9488',
@@ -103,6 +110,7 @@ export const milkTheme = Blockly.Theme.defineTheme('milklab', {
     segmentation_category: { colour: '#E4572E' },
     humanbody_category: { colour: '#7B2CBF' },
     sat_category: { colour: '#2563EB' },
+    spc_category: { colour: '#4F46E5' },
     model_category: { colour: '#14B8A6' },
     object_category: { colour: '#65A30D' },
   },

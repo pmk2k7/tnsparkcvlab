@@ -2604,6 +2604,260 @@ Blockly.common.defineBlocks({
 });
 
 /* ------------------------------------------------------------------ */
+/* SPC (Space & Astronomy) blocks                                     */
+/* ------------------------------------------------------------------ */
+
+Blockly.common.defineBlocks({
+  spc_load_image: {
+    init(this: Blockly.Block) {
+      this.appendDummyInput()
+        .appendField('load space image')
+        .appendField(
+          new Blockly.FieldDropdown([
+            ['NASA APOD (today)', 'apod'],
+            ['ISRO Mission (Chandrayaan / Aditya)', 'isro_mission'],
+            ['NASA Search', 'nasa_search'],
+            ['Moon (craters)', 'moon'],
+            ['Mars (surface)', 'mars'],
+            ['Sun (solar)', 'sun'],
+            ['Galaxy', 'galaxy'],
+            ['Nebula', 'nebula'],
+            ['ISS (Earth view)', 'iss'],
+          ]),
+          'SOURCE',
+        )
+        .appendField('query')
+        .appendField(new Blockly.FieldTextInput('Chandrayaan-3'), 'QUERY');
+      this.setPreviousStatement(true, null);
+      this.setNextStatement(true, null);
+      this.setStyle('spc_style');
+      this.setTooltip(
+        'Load a real NASA or ISRO space image directly onto the stage. For "NASA Search" or "ISRO Mission", type any mission or object name.',
+      );
+    },
+  },
+  spc_image_info: {
+    init(this: Blockly.Block) {
+      this.appendDummyInput()
+        .appendField('space image')
+        .appendField(
+          new Blockly.FieldDropdown([
+            ['title', 'title'],
+            ['date', 'date'],
+            ['source', 'source'],
+            ['description', 'description'],
+            ['width', 'width'],
+            ['height', 'height'],
+          ]),
+          'FIELD',
+        );
+      this.setOutput(true, null);
+      this.setStyle('spc_style');
+      this.setTooltip('Read details (title, date, source, description, size) of the loaded space image.');
+    },
+  },
+  spc_find_stars: {
+    init(this: Blockly.Block) {
+      this.appendDummyInput()
+        .appendField('find')
+        .appendField(
+          new Blockly.FieldDropdown([
+            ['stars', 'stars'],
+            ['craters', 'craters'],
+            ['bright spots', 'bright'],
+          ]),
+          'MODE',
+        )
+        .appendField('sensitivity')
+        .appendField(
+          new Blockly.FieldDropdown([
+            ['low', 'low'],
+            ['medium', 'medium'],
+            ['high', 'high'],
+          ]),
+          'SENSITIVITY',
+        );
+      this.setPreviousStatement(true, null);
+      this.setNextStatement(true, null);
+      this.setStyle('spc_style');
+      this.setTooltip(
+        'Detect stars, lunar/Mars craters, or bright deep-space regions in the current image and mark them on the stage.',
+      );
+    },
+  },
+  spc_enhance: {
+    init(this: Blockly.Block) {
+      this.appendDummyInput()
+        .appendField('space view')
+        .appendField(
+          new Blockly.FieldDropdown([
+            ['auto stretch (faint stars)', 'stretch'],
+            ['nebula glow (false color)', 'nebula'],
+            ['solar amber (Sun / SDO)', 'solar'],
+            ['lunar craters (contrast)', 'lunar'],
+            ['infrared heat', 'infrared'],
+            ['clear (original)', 'clear'],
+          ]),
+          'MODE',
+        );
+      this.setPreviousStatement(true, null);
+      this.setNextStatement(true, null);
+      this.setStyle('spc_style');
+      this.setTooltip(
+        'Enhance the space image to reveal faint galaxies, nebulae, solar flares, or Moon/Mars craters.',
+      );
+    },
+  },
+  spc_analysis_value: {
+    init(this: Blockly.Block) {
+      this.appendDummyInput()
+        .appendField('space')
+        .appendField(
+          new Blockly.FieldDropdown([
+            ['star count', 'star_count'],
+            ['crater count', 'crater_count'],
+            ['small craters', 'small_craters'],
+            ['medium craters', 'medium_craters'],
+            ['large craters', 'large_craters'],
+            ['crater area %', 'crater_area_pct'],
+            ['bright spots', 'bright_count'],
+            ['avg brightness', 'avg_brightness'],
+            ['max brightness', 'max_brightness'],
+            ['background noise', 'background_noise'],
+            ['SNR (signal/noise)', 'snr'],
+            ['est temp (K)', 'est_temp_k'],
+            ['frame change %', 'frame_change_pct'],
+            ['red %', 'red_pct'],
+            ['green %', 'green_pct'],
+            ['blue %', 'blue_pct'],
+          ]),
+          'METRIC',
+        );
+      this.setOutput(true, 'Number');
+      this.setStyle('spc_style');
+      this.setTooltip('Read astronomy image analysis measurements from the last run.');
+    },
+  },
+  spc_fetch_data: {
+    init(this: Blockly.Block) {
+      this.appendDummyInput()
+        .appendField('fetch space data')
+        .appendField(
+          new Blockly.FieldDropdown([
+            ['NASA asteroids (NEO)', 'neo'],
+            ['ISS live position', 'iss'],
+            ['ISRO spacecrafts', 'isro'],
+          ]),
+          'KIND',
+        );
+      this.setPreviousStatement(true, null);
+      this.setNextStatement(true, null);
+      this.setStyle('spc_style');
+      this.setTooltip(
+        'Download live space data from NASA (near-Earth asteroids), ISS live tracker, or ISRO spacecraft records.',
+      );
+    },
+  },
+  spc_data_value: {
+    init(this: Blockly.Block) {
+      this.appendDummyInput()
+        .appendField('space data')
+        .appendField(
+          new Blockly.FieldDropdown([
+            ['asteroid count', 'asteroid_count'],
+            ['closest asteroid (km)', 'closest_asteroid_km'],
+            ['fastest asteroid (km/s)', 'fastest_asteroid_kms'],
+            ['largest asteroid (m)', 'largest_asteroid_m'],
+            ['ISS latitude', 'iss_lat'],
+            ['ISS longitude', 'iss_lon'],
+            ['ISS altitude (km)', 'iss_altitude_km'],
+            ['ISS speed (km/h)', 'iss_speed_kmh'],
+            ['ISRO spacecraft count', 'isro_spacecraft_count'],
+          ]),
+          'METRIC',
+        );
+      this.setOutput(true, 'Number');
+      this.setStyle('spc_style');
+      this.setTooltip('Read a number from the fetched NASA, ISS, or ISRO space data.');
+    },
+  },
+  spc_radial_profile: {
+    init(this: Blockly.Block) {
+      this.appendDummyInput().appendField('show brightness profile (center → edge)');
+      this.setPreviousStatement(true, null);
+      this.setNextStatement(true, null);
+      this.setStyle('spc_style');
+      this.setTooltip(
+        'Draw a mini radial brightness graph from the center of the space image outward.',
+      );
+    },
+  },
+  spc_compare_frames: {
+    init(this: Blockly.Block) {
+      this.appendDummyInput()
+        .appendField('compare space frames')
+        .appendField(
+          new Blockly.FieldDropdown([
+            ['save frame A', 'save'],
+            ['diff with frame A', 'diff'],
+            ['clear', 'clear'],
+          ]),
+          'ACTION',
+        );
+      this.setPreviousStatement(true, null);
+      this.setNextStatement(true, null);
+      this.setStyle('spc_style');
+      this.setTooltip(
+        'Save a reference space frame (A), then compare with the current image to highlight moving asteroids or changes.',
+      );
+    },
+  },
+  spc_temp_card: {
+    init(this: Blockly.Block) {
+      this.appendDummyInput().appendField('show star temperature guide');
+      this.setPreviousStatement(true, null);
+      this.setNextStatement(true, null);
+      this.setStyle('spc_style');
+      this.setTooltip(
+        'Overlay a simple H-R star color/temperature card (O/B/A/F/G/K/M) with this image’s estimated temperature.',
+      );
+    },
+  },
+  spc_export_report: {
+    init(this: Blockly.Block) {
+      this.appendDummyInput()
+        .appendField('export space report')
+        .appendField(
+          new Blockly.FieldDropdown([
+            ['PNG image', 'png'],
+            ['CSV data', 'csv'],
+          ]),
+          'FORMAT',
+        );
+      this.setPreviousStatement(true, null);
+      this.setNextStatement(true, null);
+      this.setStyle('spc_style');
+      this.setTooltip(
+        'Download a complete astronomy analysis report as a labeled PNG image or CSV spreadsheet.',
+      );
+    },
+  },
+  spc_set_api_key: {
+    init(this: Blockly.Block) {
+      this.appendDummyInput()
+        .appendField('set NASA API key')
+        .appendField(new Blockly.FieldTextInput('DEMO_KEY'), 'KEY');
+      this.setPreviousStatement(true, null);
+      this.setNextStatement(true, null);
+      this.setStyle('spc_style');
+      this.setTooltip(
+        'Optional: set your own free NASA API key from api.nasa.gov to avoid DEMO_KEY rate limits. Leave as DEMO_KEY if unsure.',
+      );
+    },
+  },
+});
+
+/* ------------------------------------------------------------------ */
 /* Model blocks                                                         */
 /* ------------------------------------------------------------------ */
 

@@ -17,6 +17,27 @@ import {
   formatSatelliteTime,
   measureCloudMotion,
 } from './satellite';
+import {
+  analyzeSpaceImage,
+  compareSpaceFrames,
+  computeCraterDistribution,
+  computeRadialProfile,
+  drawRadialProfileOverlay,
+  drawSpaceFeatures,
+  drawStarTempCard,
+  enhanceSpaceImage,
+  exportSpaceReport,
+  fetchSpaceData,
+  fetchSpaceImageMeta,
+  findSpaceFeatures,
+  loadSpaceImageElement,
+  spaceState,
+  type SpaceDataKind,
+  type SpaceEnhanceMode,
+  type SpaceFeatureMode,
+  type SpaceImageSource,
+  type SpaceSensitivity,
+} from './space';
 import { modelState } from './tm';
 import {
   detectorState,
@@ -1068,6 +1089,12 @@ export class Runner {
           this.numberField(block, 'HOUR', 0),
           mapState.airQuality,
         );
+      case 'spc_image_info':
+        return spaceState.getImageInfo(String(block.getFieldValue('FIELD') ?? 'title'));
+      case 'spc_analysis_value':
+        return spaceState.getAnalysisValue(String(block.getFieldValue('METRIC') ?? 'star_count'));
+      case 'spc_data_value':
+        return spaceState.getDataValue(String(block.getFieldValue('METRIC') ?? 'asteroid_count'));
       default:
         return null;
     }
@@ -2154,6 +2181,187 @@ export class Runner {
         mapState.activate();
         mapState.clearCloudPath();
         this.hooks.log('Cloud path cleared', 'info');
+        break;
+      }
+
+      /* --------------------------------- spc ----------------------------- */
+      case 'spc_load_image': {
+        const source = String(block.getFieldValue('SOURCE') ?? 'apod') as SpaceImageSource;
+        const query = String(block.getFieldValue('QUERY') ?? '');
+        mapState.deactivate();
+        this.hooks.log('Fetching space image from NASA / ISRO archive…', 'info');
+        try {
+          const meta = await fetchSpaceImageMeta(source, query, this.signal);
+          const img = await loadSpaceImageElement(meta.imageUrl, this.signal);
+          stage.setImage(img, meta.title);
+          spaceState.setImageMeta({
+            ...meta,
+            width: stage.width,
+            height: stage.height,
+          });
+          if (stage.frame) {
+            const stats = analyzeSpaceImage(stage.frame);
+            spaceState.stats = { ...stats, starCount: 0, craterCount: 0, brightCount: 0 };
+          }
+          this.hooks.log(`Loaded: ${meta.title} (${meta.source})`, 'ok');
+        } catch (error) {
+          if (error instanceof StopSignal) throw error;
+          if (error instanceof Error && error.name === 'AbortError') throw new StopSignal();
+          const msg = `Space image: ${error instanceof Error ? error.message : String(error)}`;
+          this.hooks.log(msg, 'error');
+        }
+        break;
+      }
+      case 'spc_find_stars': {
+        const frame = this.requireFrame();
+        if (!frame) break;
+        mapState.deactivate();
+        const mode = String(block.getFieldValue('MODE') ?? 'stars') as SpaceFeatureMode;
+        const sensitivity = String(
+          block.getFieldValue('SENSITIVITY') ?? 'medium',
+        ) as SpaceSensitivity;
+        const features = findSpaceFeatures(frame, mode, sensitivity);
+        const stats = analyzeSpaceImage(frame);
+        const craterDist =
+          mode === 'craters'
+            ? computeCraterDistribution(features, frame.width, frame.height)
+            : null;
+        spaceState.stats = {
+          ...stats,
+          starCount: mode === 'stars' ? features.length : stats.starCount,
+          craterCount: mode === 'craters' ? features.length : stats.craterCount,
+          brightCount: mode === 'bright' ? features.length : stats.brightCount,
+          smallCraters: craterDist ? craterDist.small : stats.smallCraters,
+          mediumCraters: craterDist ? craterDist.medium : stats.mediumCraters,
+          largeCraters: craterDist ? craterDist.large : stats.largeCraters,
+          craterAreaPct: craterDist ? craterDist.areaPct : stats.craterAreaPct,
+        };
+        spaceState.lastFeatures = features;
+        spaceState.lastFeatureMode = mode;
+        stage.redraw();
+        const ctx = stage.frameCanvas.getContext('2d');
+        if (ctx) {
+          drawSpaceFeatures(ctx, features, mode);
+        }
+        stage.refresh();
+        const extra = craterDist
+          ? ` (S:${craterDist.small} M:${craterDist.medium} L:${craterDist.large}, ${craterDist.areaPct.toFixed(1)}%)`
+          : ` · SNR ${stats.snr.toFixed(1)} · ${stats.starClass}`;
+        this.hooks.log(`Found ${features.length} ${mode}${extra}`, 'ok');
+        break;
+      }
+      case 'spc_enhance': {
+        if (!stage.original) {
+          this.hooks.log('Load an image first — the preview is empty.', 'warn');
+          break;
+        }
+        mapState.deactivate();
+        const mode = String(block.getFieldValue('MODE') ?? 'stretch') as SpaceEnhanceMode;
+        const enhanced = enhanceSpaceImage(stage.original, mode);
+        stage.pushFrame(enhanced);
+        const stats = analyzeSpaceImage(enhanced);
+        spaceState.stats = {
+          ...stats,
+          starCount: spaceState.stats.starCount,
+          craterCount: spaceState.stats.craterCount,
+          brightCount: spaceState.stats.brightCount,
+        };
+        this.hooks.log(
+          mode === 'clear' ? 'Space view reset to original' : `Space view: ${mode}`,
+          'ok',
+        );
+        break;
+      }
+      case 'spc_fetch_data': {
+        const kind = String(block.getFieldValue('KIND') ?? 'neo') as SpaceDataKind;
+        this.hooks.log(`Fetching live ${kind.toUpperCase()} space data…`, 'info');
+        try {
+          const result = await fetchSpaceData(kind, this.signal);
+          this.hooks.log(result.summary, 'ok');
+        } catch (error) {
+          if (error instanceof StopSignal) throw error;
+          if (error instanceof Error && error.name === 'AbortError') throw new StopSignal();
+          const msg = `Space data: ${error instanceof Error ? error.message : String(error)}`;
+          this.hooks.log(msg, 'error');
+        }
+        break;
+      }
+      case 'spc_radial_profile': {
+        const frame = this.requireFrame();
+        if (!frame) break;
+        mapState.deactivate();
+        const profile = computeRadialProfile(frame);
+        const ctx = stage.frameCanvas.getContext('2d');
+        if (ctx) {
+          drawRadialProfileOverlay(ctx, stage.frameCanvas.width, stage.frameCanvas.height, profile);
+        }
+        stage.refresh();
+        this.hooks.log('Brightness profile drawn (center → edge)', 'ok');
+        break;
+      }
+      case 'spc_temp_card': {
+        const frame = this.requireFrame();
+        if (!frame) break;
+        mapState.deactivate();
+        const stats = analyzeSpaceImage(frame);
+        spaceState.stats = stats;
+        const ctx = stage.frameCanvas.getContext('2d');
+        if (ctx) {
+          drawStarTempCard(ctx, stage.frameCanvas.width, stats);
+        }
+        stage.refresh();
+        this.hooks.log(
+          `Star guide shown: ${stats.starClass}${stats.estTempK ? ` (~${stats.estTempK} K)` : ''}`,
+          'ok',
+        );
+        break;
+      }
+      case 'spc_compare_frames': {
+        const action = String(block.getFieldValue('ACTION') ?? 'save');
+        mapState.deactivate();
+        if (action === 'clear') {
+          spaceState.referenceFrame = null;
+          spaceState.stats.frameChangePct = 0;
+          if (stage.original) stage.pushFrame(stage.original);
+          this.hooks.log('Reference space frame cleared', 'info');
+          break;
+        }
+        const frame = this.requireFrame();
+        if (!frame) break;
+        if (action === 'save') {
+          spaceState.referenceFrame = new ImageData(
+            new Uint8ClampedArray(frame.data),
+            frame.width,
+            frame.height,
+          );
+          this.hooks.log('Saved current image as Frame A for comparison', 'ok');
+          break;
+        }
+        if (!spaceState.referenceFrame) {
+          this.hooks.log('Save Frame A first before comparing.', 'warn');
+          break;
+        }
+        const { diffImage, changePct } = compareSpaceFrames(spaceState.referenceFrame, frame);
+        spaceState.stats.frameChangePct = changePct;
+        stage.pushFrame(diffImage);
+        this.hooks.log(`Frame diff complete: ${changePct.toFixed(1)}% changed`, 'ok');
+        break;
+      }
+      case 'spc_export_report': {
+        const format = String(block.getFieldValue('FORMAT') ?? 'png') as 'png' | 'csv';
+        const message = exportSpaceReport(format, stage.frameCanvas);
+        this.hooks.log(message, 'ok');
+        break;
+      }
+      case 'spc_set_api_key': {
+        const key = String(block.getFieldValue('KEY') ?? 'DEMO_KEY').trim();
+        spaceState.setApiKey(key);
+        this.hooks.log(
+          key && key !== 'DEMO_KEY'
+            ? 'Custom NASA API key saved'
+            : 'NASA API key set to DEMO_KEY',
+          'ok',
+        );
         break;
       }
 
