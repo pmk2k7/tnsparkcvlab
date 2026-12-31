@@ -444,6 +444,168 @@ export function loadSpaceImageElement(url: string, signal?: AbortSignal): Promis
   });
 }
 
+/**
+ * Deterministic built-in space image generator used as a reliable fallback
+ * when NASA/ISRO external APIs are offline, rate-limited, or blocked by CORS.
+ * Ensures every SPC block produces clear, analyzable visual output immediately.
+ */
+export function generateFallbackSpaceCanvas(source: SpaceImageSource): {
+  canvas: HTMLCanvasElement;
+  meta: SpaceImageMeta;
+} {
+  const w = 640;
+  const h = 420;
+  const canvas = document.createElement('canvas');
+  canvas.width = w;
+  canvas.height = h;
+  const ctx = canvas.getContext('2d')!;
+
+  // Simple seeded PRNG so each source looks consistent every run
+  let seed = 42;
+  for (const ch of source) seed = (seed * 31 + ch.charCodeAt(0)) >>> 0;
+  const rand = () => {
+    seed = (seed * 1664525 + 1013904223) >>> 0;
+    return seed / 0xffffffff;
+  };
+
+  if (source === 'moon' || source === 'isro_mission') {
+    // Lunar cratered surface (Chandrayaan-3 style)
+    const grad = ctx.createRadialGradient(w * 0.45, h * 0.4, 30, w * 0.5, h * 0.5, w * 0.7);
+    grad.addColorStop(0, '#CBD5E1');
+    grad.addColorStop(0.6, '#94A3B8');
+    grad.addColorStop(1, '#334155');
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, w, h);
+
+    // Add realistic craters (dark interiors with bright sunlit rims)
+    for (let i = 0; i < 24; i++) {
+      const cx = 40 + rand() * (w - 80);
+      const cy = 40 + rand() * (h - 80);
+      const r = 8 + rand() * 34;
+      ctx.fillStyle = 'rgba(226, 232, 240, 0.55)';
+      ctx.beginPath();
+      ctx.arc(cx + 2, cy + 2, r + 2, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = `rgba(30, 41, 59, ${0.45 + rand() * 0.35})`;
+      ctx.beginPath();
+      ctx.arc(cx, cy, r, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    return {
+      canvas,
+      meta: {
+        title: source === 'isro_mission' ? 'Chandrayaan Lunar Surface (Demo)' : 'Lunar Craters (Demo)',
+        date: new Date().toISOString().slice(0, 10),
+        source: 'Offline Demo Pack',
+        description: 'Built-in cratered lunar surface for offline SPC analysis.',
+        imageUrl: '',
+        width: w,
+        height: h,
+      },
+    };
+  }
+
+  if (source === 'sun') {
+    ctx.fillStyle = '#09060A';
+    ctx.fillRect(0, 0, w, h);
+    const glow = ctx.createRadialGradient(w / 2, h / 2, 60, w / 2, h / 2, 210);
+    glow.addColorStop(0, '#FEF08A');
+    glow.addColorStop(0.45, '#F97316');
+    glow.addColorStop(0.68, '#9A3412');
+    glow.addColorStop(1, 'rgba(9,6,10,0)');
+    ctx.fillStyle = glow;
+    ctx.beginPath();
+    ctx.arc(w / 2, h / 2, 210, 0, Math.PI * 2);
+    ctx.fill();
+    for (let i = 0; i < 6; i++) {
+      const a = rand() * Math.PI * 2;
+      const dist = 20 + rand() * 80;
+      ctx.fillStyle = 'rgba(124, 45, 18, 0.7)';
+      ctx.beginPath();
+      ctx.arc(w / 2 + Math.cos(a) * dist, h / 2 + Math.sin(a) * dist, 5 + rand() * 10, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    return {
+      canvas,
+      meta: {
+        title: 'Solar Active Disk (Demo)',
+        date: new Date().toISOString().slice(0, 10),
+        source: 'Offline Demo Pack',
+        description: 'Built-in solar disk image for offline SPC analysis.',
+        imageUrl: '',
+        width: w,
+        height: h,
+      },
+    };
+  }
+
+  if (source === 'mars') {
+    const grad = ctx.createLinearGradient(0, 0, 0, h);
+    grad.addColorStop(0, '#9A3412');
+    grad.addColorStop(0.55, '#C2410C');
+    grad.addColorStop(1, '#431407');
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, w, h);
+    for (let i = 0; i < 18; i++) {
+      const cx = 30 + rand() * (w - 60);
+      const cy = 30 + rand() * (h - 60);
+      const r = 8 + rand() * 28;
+      ctx.fillStyle = 'rgba(67, 20, 7, 0.6)';
+      ctx.beginPath();
+      ctx.arc(cx, cy, r, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    return {
+      canvas,
+      meta: {
+        title: 'Mars Cratered Plains (Demo)',
+        date: new Date().toISOString().slice(0, 10),
+        source: 'Offline Demo Pack',
+        description: 'Built-in Mars surface image for offline SPC analysis.',
+        imageUrl: '',
+        width: w,
+        height: h,
+      },
+    };
+  }
+
+  // Deep sky starfield (with optional nebula/galaxy glow)
+  ctx.fillStyle = '#050814';
+  ctx.fillRect(0, 0, w, h);
+  if (source === 'nebula' || source === 'galaxy' || source === 'apod') {
+    const g1 = ctx.createRadialGradient(w * 0.45, h * 0.48, 12, w * 0.45, h * 0.48, 180);
+    g1.addColorStop(0, source === 'galaxy' ? 'rgba(254, 249, 195, 0.85)' : 'rgba(56, 189, 248, 0.55)');
+    g1.addColorStop(0.4, source === 'galaxy' ? 'rgba(129, 140, 248, 0.35)' : 'rgba(192, 132, 252, 0.35)');
+    g1.addColorStop(1, 'rgba(5, 8, 20, 0)');
+    ctx.fillStyle = g1;
+    ctx.fillRect(0, 0, w, h);
+  }
+
+  const starColors = ['#BFDBFE', '#FFFFFF', '#FEF08A', '#FDBA74'];
+  for (let i = 0; i < 65; i++) {
+    const sx = 12 + rand() * (w - 24);
+    const sy = 12 + rand() * (h - 24);
+    const sr = 1 + rand() * 3.2;
+    ctx.fillStyle = starColors[i % starColors.length];
+    ctx.beginPath();
+    ctx.arc(sx, sy, sr, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  return {
+    canvas,
+    meta: {
+      title: `Deep Space Field (${source.toUpperCase()} Demo)`,
+      date: new Date().toISOString().slice(0, 10),
+      source: 'Offline Demo Pack',
+      description: 'Built-in deep-space starfield for offline SPC analysis.',
+      imageUrl: '',
+      width: w,
+      height: h,
+    },
+  };
+}
+
 /* ------------------------------------------------------------------ */
 /* Live Space Data (NASA NEO, ISS, ISRO)                              */
 /* ------------------------------------------------------------------ */

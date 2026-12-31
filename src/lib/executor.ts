@@ -30,6 +30,7 @@ import {
   fetchSpaceData,
   fetchSpaceImageMeta,
   findSpaceFeatures,
+  generateFallbackSpaceCanvas,
   loadSpaceImageElement,
   spaceState,
   type SpaceDataKind,
@@ -2192,8 +2193,39 @@ export class Runner {
         this.hooks.log('Fetching space image from NASA / ISRO archive…', 'info');
         try {
           const meta = await fetchSpaceImageMeta(source, query, this.signal);
-          const img = await loadSpaceImageElement(meta.imageUrl, this.signal);
-          stage.setImage(img, meta.title);
+          let img: HTMLImageElement;
+          let finalMeta = meta;
+          try {
+            img = await loadSpaceImageElement(meta.imageUrl, this.signal);
+          } catch (corsErr) {
+            if (corsErr instanceof Error && corsErr.name === 'AbortError') throw corsErr;
+            // apod.nasa.gov often blocks CORS; fall back to NASA Images Archive (CORS-friendly)
+            if (source === 'apod') {
+              this.hooks.log('APOD image blocked by CORS — switching to NASA Image Archive…', 'warn');
+              finalMeta = await fetchSpaceImageMeta('nasa_search', 'galaxy nebula stars', this.signal);
+              img = await loadSpaceImageElement(finalMeta.imageUrl, this.signal);
+            } else {
+              throw corsErr;
+            }
+          }
+          stage.setImage(img, finalMeta.title);
+          spaceState.setImageMeta({
+            ...finalMeta,
+            width: stage.width,
+            height: stage.height,
+          });
+          if (stage.frame) {
+            const stats = analyzeSpaceImage(stage.frame);
+            spaceState.stats = { ...stats, starCount: 0, craterCount: 0, brightCount: 0 };
+          }
+          this.hooks.log(`Loaded: ${finalMeta.title} (${finalMeta.source})`, 'ok');
+        } catch (error) {
+          if (error instanceof StopSignal) throw error;
+          if (error instanceof Error && error.name === 'AbortError') throw new StopSignal();
+          const msg = error instanceof Error ? error.message : String(error);
+          this.hooks.log(`Space image fetch failed (${msg}) — loading built-in demo image.`, 'warn');
+          const { canvas, meta } = generateFallbackSpaceCanvas(source);
+          stage.setImage(canvas, meta.title);
           spaceState.setImageMeta({
             ...meta,
             width: stage.width,
@@ -2203,12 +2235,7 @@ export class Runner {
             const stats = analyzeSpaceImage(stage.frame);
             spaceState.stats = { ...stats, starCount: 0, craterCount: 0, brightCount: 0 };
           }
-          this.hooks.log(`Loaded: ${meta.title} (${meta.source})`, 'ok');
-        } catch (error) {
-          if (error instanceof StopSignal) throw error;
-          if (error instanceof Error && error.name === 'AbortError') throw new StopSignal();
-          const msg = `Space image: ${error instanceof Error ? error.message : String(error)}`;
-          this.hooks.log(msg, 'error');
+          this.hooks.log(`Loaded demo: ${meta.title}`, 'ok');
         }
         break;
       }
