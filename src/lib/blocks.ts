@@ -2722,12 +2722,22 @@ Blockly.common.defineBlocks({
             ['large craters', 'large_craters'],
             ['crater area %', 'crater_area_pct'],
             ['bright spots', 'bright_count'],
+            ['trail count', 'trail_count'],
             ['avg brightness', 'avg_brightness'],
             ['max brightness', 'max_brightness'],
             ['background noise', 'background_noise'],
             ['SNR (signal/noise)', 'snr'],
+            ['aperture flux', 'aperture_flux'],
+            ['aperture mag', 'aperture_mag'],
+            ['aperture SNR', 'aperture_snr'],
+            ['color index (B-V)', 'color_index_bv'],
             ['est temp (K)', 'est_temp_k'],
             ['frame change %', 'frame_change_pct'],
+            ['measured km', 'measured_km'],
+            ['km per pixel', 'km_per_px'],
+            ['pin count', 'pin_count'],
+            ['stacked frames', 'stacked_frames'],
+            ['light curve points', 'light_curve_points'],
             ['red %', 'red_pct'],
             ['green %', 'green_pct'],
             ['blue %', 'blue_pct'],
@@ -2800,7 +2810,9 @@ Blockly.common.defineBlocks({
         .appendField(
           new Blockly.FieldDropdown([
             ['save frame A', 'save'],
+            ['align & diff with A', 'align_diff'],
             ['diff with frame A', 'diff'],
+            ['blink A ↔ B (3s)', 'blink'],
             ['clear', 'clear'],
           ]),
           'ACTION',
@@ -2809,7 +2821,7 @@ Blockly.common.defineBlocks({
       this.setNextStatement(true, null);
       this.setStyle('spc_style');
       this.setTooltip(
-        'Save a reference space frame (A), then compare with the current image to highlight moving asteroids or changes.',
+        'Save a reference frame (A), auto-align & diff against frame B, or blink A ↔ B to spot moving asteroids and new supernovae.',
       );
     },
   },
@@ -2832,6 +2844,8 @@ Blockly.common.defineBlocks({
           new Blockly.FieldDropdown([
             ['PNG image', 'png'],
             ['CSV data', 'csv'],
+            ['JSON discovery log', 'json'],
+            ['Star catalog CSV (Astrometry)', 'catalog'],
           ]),
           'FORMAT',
         );
@@ -2839,7 +2853,165 @@ Blockly.common.defineBlocks({
       this.setNextStatement(true, null);
       this.setStyle('spc_style');
       this.setTooltip(
-        'Download a complete astronomy analysis report as a labeled PNG image or CSV spreadsheet.',
+        'Download a complete astronomy analysis report as PNG, CSV, JSON discovery log, or Astrometry star catalog CSV.',
+      );
+    },
+  },
+  spc_upload_file: {
+    init(this: Blockly.Block) {
+      this.appendDummyInput().appendField('load my space file (.fits / .png / .jpg)');
+      this.setPreviousStatement(true, null);
+      this.setNextStatement(true, null);
+      this.setStyle('spc_style');
+      this.setTooltip(
+        'Pick a downloaded telescope .fits file or any .png / .jpg space image from your computer for offline analysis.',
+      );
+    },
+  },
+  spc_find_trails: {
+    init(this: Blockly.Block) {
+      this.appendDummyInput().appendField('find moving trails (asteroids / satellites)');
+      this.setPreviousStatement(true, null);
+      this.setNextStatement(true, null);
+      this.setStyle('spc_style');
+      this.setTooltip(
+        'Detect elongated bright streaks left by moving asteroids, meteors, or satellites and mark them on the stage.',
+      );
+    },
+  },
+  spc_aperture_photometry: {
+    init(this: Blockly.Block) {
+      this.appendDummyInput()
+        .appendField('measure star at x')
+        .appendField(new Blockly.FieldNumber(320, 0, 4000, 1), 'X')
+        .appendField('y')
+        .appendField(new Blockly.FieldNumber(210, 0, 4000, 1), 'Y')
+        .appendField('radius')
+        .appendField(new Blockly.FieldNumber(16, 2, 80, 1), 'RADIUS');
+      this.setPreviousStatement(true, null);
+      this.setNextStatement(true, null);
+      this.setStyle('spc_style');
+      this.setTooltip(
+        'Run aperture photometry on a star: subtracts sky background and computes net flux, SNR, magnitude, and B-V temperature.',
+      );
+    },
+  },
+  spc_light_curve: {
+    init(this: Blockly.Block) {
+      this.appendDummyInput()
+        .appendField('light curve')
+        .appendField(
+          new Blockly.FieldDropdown([
+            ['record frame brightness', 'record'],
+            ['show curve', 'show'],
+            ['clear', 'clear'],
+          ]),
+          'ACTION',
+        );
+      this.setPreviousStatement(true, null);
+      this.setNextStatement(true, null);
+      this.setStyle('spc_style');
+      this.setTooltip(
+        'Record brightness across multiple frames and plot an exoplanet transit / variable star light curve.',
+      );
+    },
+  },
+  spc_line_slice: {
+    init(this: Blockly.Block) {
+      this.appendDummyInput()
+        .appendField('line intensity from x1')
+        .appendField(new Blockly.FieldNumber(80, 0, 4000, 1), 'X1')
+        .appendField('y1')
+        .appendField(new Blockly.FieldNumber(210, 0, 4000, 1), 'Y1')
+        .appendField('to x2')
+        .appendField(new Blockly.FieldNumber(560, 0, 4000, 1), 'X2')
+        .appendField('y2')
+        .appendField(new Blockly.FieldNumber(210, 0, 4000, 1), 'Y2');
+      this.setPreviousStatement(true, null);
+      this.setNextStatement(true, null);
+      this.setStyle('spc_style');
+      this.setTooltip(
+        'Plot brightness along a custom line across a crater, comet tail, or planetary ring.',
+      );
+    },
+  },
+  spc_stack_images: {
+    init(this: Blockly.Block) {
+      this.appendDummyInput()
+        .appendField('stack images')
+        .appendField(
+          new Blockly.FieldDropdown([
+            ['add current frame', 'add'],
+            ['stack average', 'average'],
+            ['stack median', 'median'],
+            ['clear stack', 'clear'],
+          ]),
+          'ACTION',
+        );
+      this.setPreviousStatement(true, null);
+      this.setNextStatement(true, null);
+      this.setStyle('spc_style');
+      this.setTooltip(
+        'Combine multiple faint frames using average or median stacking to reduce noise and reveal faint galaxies.',
+      );
+    },
+  },
+  spc_remove_background: {
+    init(this: Blockly.Block) {
+      this.appendDummyInput().appendField('remove sky glow / light pollution');
+      this.setPreviousStatement(true, null);
+      this.setNextStatement(true, null);
+      this.setStyle('spc_style');
+      this.setTooltip(
+        'Estimate and subtract uneven sky background gradient so faint stars and nebulae stand out.',
+      );
+    },
+  },
+  spc_scale_distance: {
+    init(this: Blockly.Block) {
+      this.appendDummyInput()
+        .appendField('scale')
+        .appendField(new Blockly.FieldNumber(100, 1, 4000, 1), 'REF_PX')
+        .appendField('px =')
+        .appendField(new Blockly.FieldNumber(50, 0.01, 1000000, 1), 'REF_KM')
+        .appendField('km · measure x1')
+        .appendField(new Blockly.FieldNumber(150, 0, 4000, 1), 'X1')
+        .appendField('y1')
+        .appendField(new Blockly.FieldNumber(200, 0, 4000, 1), 'Y1')
+        .appendField('x2')
+        .appendField(new Blockly.FieldNumber(350, 0, 4000, 1), 'X2')
+        .appendField('y2')
+        .appendField(new Blockly.FieldNumber(200, 0, 4000, 1), 'Y2');
+      this.setPreviousStatement(true, null);
+      this.setNextStatement(true, null);
+      this.setStyle('spc_style');
+      this.setTooltip(
+        'Draw a km scale bar and measure real distance (e.g. crater diameter) between two points.',
+      );
+    },
+  },
+  spc_annotate: {
+    init(this: Blockly.Block) {
+      this.appendDummyInput()
+        .appendField('discovery pin')
+        .appendField(
+          new Blockly.FieldDropdown([
+            ['add pin', 'add'],
+            ['clear pins', 'clear'],
+          ]),
+          'ACTION',
+        )
+        .appendField('x')
+        .appendField(new Blockly.FieldNumber(320, 0, 4000, 1), 'X')
+        .appendField('y')
+        .appendField(new Blockly.FieldNumber(210, 0, 4000, 1), 'Y')
+        .appendField('note')
+        .appendField(new Blockly.FieldTextInput('New object?'), 'LABEL');
+      this.setPreviousStatement(true, null);
+      this.setNextStatement(true, null);
+      this.setStyle('spc_style');
+      this.setTooltip(
+        'Place a numbered discovery pin and note on the space image. Pins are saved inside exported reports.',
       );
     },
   },

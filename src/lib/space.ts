@@ -51,6 +51,7 @@ export type SpaceAnalysisStats = {
   starCount: number;
   craterCount: number;
   brightCount: number;
+  trailCount: number;
   smallCraters: number;
   mediumCraters: number;
   largeCraters: number;
@@ -65,6 +66,38 @@ export type SpaceAnalysisStats = {
   starClass: string;
   estTempK: number;
   frameChangePct: number;
+  apertureFlux: number;
+  apertureMag: number;
+  apertureSnr: number;
+  colorIndexBv: number;
+  measuredKm: number;
+  kmPerPx: number;
+  pinCount: number;
+  stackedFrames: number;
+  lightCurvePoints: number;
+};
+
+export type SpacePin = {
+  x: number;
+  y: number;
+  label: string;
+};
+
+export type SpaceTrail = {
+  x1: number;
+  y1: number;
+  x2: number;
+  y2: number;
+  length: number;
+  thickness: number;
+  angleDeg: number;
+};
+
+export type LightCurvePoint = {
+  index: number;
+  label: string;
+  flux: number;
+  mag: number;
 };
 
 export type SpaceDataKind = 'neo' | 'iss' | 'isro';
@@ -85,6 +118,7 @@ const EMPTY_STATS: SpaceAnalysisStats = {
   starCount: 0,
   craterCount: 0,
   brightCount: 0,
+  trailCount: 0,
   smallCraters: 0,
   mediumCraters: 0,
   largeCraters: 0,
@@ -99,6 +133,15 @@ const EMPTY_STATS: SpaceAnalysisStats = {
   starClass: '',
   estTempK: 0,
   frameChangePct: 0,
+  apertureFlux: 0,
+  apertureMag: 0,
+  apertureSnr: 0,
+  colorIndexBv: 0,
+  measuredKm: 0,
+  kmPerPx: 0,
+  pinCount: 0,
+  stackedFrames: 0,
+  lightCurvePoints: 0,
 };
 
 const EMPTY_LIVE_DATA: SpaceLiveData = {
@@ -138,7 +181,11 @@ class SpaceState {
   liveData: SpaceLiveData = { ...EMPTY_LIVE_DATA };
   lastFeatures: SpaceFeature[] = [];
   lastFeatureMode: SpaceFeatureMode = 'stars';
+  lastTrails: SpaceTrail[] = [];
   referenceFrame: ImageData | null = null;
+  stackFrames: ImageData[] = [];
+  lightCurve: LightCurvePoint[] = [];
+  pins: SpacePin[] = [];
   apiKey = loadStoredApiKey();
 
   setApiKey(key: string) {
@@ -217,6 +264,26 @@ class SpaceState {
         return Math.round(s.estTempK);
       case 'frame_change_pct':
         return round2(s.frameChangePct);
+      case 'trail_count':
+        return s.trailCount;
+      case 'aperture_flux':
+        return round2(s.apertureFlux);
+      case 'aperture_mag':
+        return round2(s.apertureMag);
+      case 'aperture_snr':
+        return round2(s.apertureSnr);
+      case 'color_index_bv':
+        return round2(s.colorIndexBv);
+      case 'measured_km':
+        return round2(s.measuredKm);
+      case 'km_per_px':
+        return Math.round(s.kmPerPx * 1000) / 1000;
+      case 'pin_count':
+        return this.pins.length;
+      case 'stacked_frames':
+        return this.stackFrames.length;
+      case 'light_curve_points':
+        return this.lightCurve.length;
       default:
         return 0;
     }
@@ -253,7 +320,11 @@ class SpaceState {
     this.stats = { ...EMPTY_STATS };
     this.liveData = { ...EMPTY_LIVE_DATA };
     this.lastFeatures = [];
+    this.lastTrails = [];
     this.referenceFrame = null;
+    this.stackFrames = [];
+    this.lightCurve = [];
+    this.pins = [];
   }
 }
 
@@ -1032,7 +1103,17 @@ export function analyzeSpaceImage(data: ImageData): SpaceAnalysisStats {
     bluePct,
     starClass,
     estTempK,
+    trailCount: spaceState.stats.trailCount,
     frameChangePct: spaceState.stats.frameChangePct,
+    apertureFlux: spaceState.stats.apertureFlux,
+    apertureMag: spaceState.stats.apertureMag,
+    apertureSnr: spaceState.stats.apertureSnr,
+    colorIndexBv: spaceState.stats.colorIndexBv,
+    measuredKm: spaceState.stats.measuredKm,
+    kmPerPx: spaceState.stats.kmPerPx,
+    pinCount: spaceState.pins.length,
+    stackedFrames: spaceState.stackFrames.length,
+    lightCurvePoints: spaceState.lightCurve.length,
   };
 }
 
@@ -1595,23 +1676,66 @@ export function buildSpaceReportCsv(): string {
   ].join('\n');
 }
 
-export function exportSpaceReport(format: 'png' | 'csv', sourceCanvas?: HTMLCanvasElement): string {
+export type SpaceReportFormat = 'png' | 'csv' | 'json' | 'catalog';
+
+export function buildStarCatalogCsv(): string {
+  const header = 'ID,X_px,Y_px,Radius_px,Area_px2,MeanBrightness';
+  const rows = spaceState.lastFeatures.map(
+    (f, i) =>
+      `${i + 1},${round2(f.x)},${round2(f.y)},${round2(f.radius)},${Math.round(f.area)},${round2(f.brightness)}`,
+  );
+  return [header, ...rows].join('\n');
+}
+
+export function buildDiscoveryJson(): string {
+  return JSON.stringify(
+    {
+      exportedAt: new Date().toISOString(),
+      image: spaceState.imageMeta,
+      stats: spaceState.stats,
+      liveData: spaceState.liveData,
+      pins: spaceState.pins,
+      trails: spaceState.lastTrails,
+      lightCurve: spaceState.lightCurve,
+      featuresCount: spaceState.lastFeatures.length,
+      featuresSample: spaceState.lastFeatures.slice(0, 50),
+    },
+    null,
+    2,
+  );
+}
+
+export function exportSpaceReport(
+  format: SpaceReportFormat,
+  sourceCanvas?: HTMLCanvasElement,
+): string {
   const stamp = new Date().toISOString().slice(0, 10);
-  if (format === 'csv') {
-    const csv = buildSpaceReportCsv();
-    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+  if (format === 'csv' || format === 'catalog' || format === 'json') {
+    const content =
+      format === 'csv'
+        ? buildSpaceReportCsv()
+        : format === 'catalog'
+          ? buildStarCatalogCsv()
+          : buildDiscoveryJson();
+    const mime = format === 'json' ? 'application/json' : 'text/csv;charset=utf-8;';
+    const ext = format === 'json' ? 'json' : 'csv';
+    const filename =
+      format === 'catalog'
+        ? `tnspark-star-catalog-${stamp}.csv`
+        : `tnspark-spc-report-${stamp}.${ext}`;
+    const blob = new Blob([content], { type: mime });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `tnspark-spc-report-${stamp}.csv`;
+    a.download = filename;
     a.click();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
-    return `Exported CSV report (${a.download})`;
+    return `Exported ${filename}`;
   }
 
   const w = sourceCanvas?.width || 640;
   const h = sourceCanvas?.height || 400;
-  const footerH = 110;
+  const footerH = 128;
   const canvas = document.createElement('canvas');
   canvas.width = w;
   canvas.height = h + footerH;
@@ -1636,20 +1760,615 @@ export function exportSpaceReport(format: 'png' | 'csv', sourceCanvas?: HTMLCanv
   ctx.fillStyle = '#E2E8F0';
   ctx.font = '600 12px system-ui, sans-serif';
   ctx.fillText(
-    `Stars: ${s.starCount} · Craters: ${s.craterCount} (S:${s.smallCraters} M:${s.mediumCraters} L:${s.largeCraters}) · SNR: ${round2(s.snr)}`,
+    `Stars: ${s.starCount} · Craters: ${s.craterCount} (S:${s.smallCraters} M:${s.mediumCraters} L:${s.largeCraters}) · Trails: ${s.trailCount} · SNR: ${round2(s.snr)}`,
     14,
     h + 72,
   );
   ctx.fillStyle = '#A5B4FC';
   ctx.fillText(
-    `Class: ${s.starClass || 'N/A'} (~${s.estTempK} K) · Change: ${round2(s.frameChangePct)}%`,
+    `Class: ${s.starClass || 'N/A'} (~${s.estTempK} K) · Change: ${round2(s.frameChangePct)}% · Pins: ${spaceState.pins.length}`,
     14,
     h + 94,
   );
+  if (s.measuredKm > 0 || s.apertureMag !== 0) {
+    ctx.fillStyle = '#38BDF8';
+    ctx.fillText(
+      `Distance: ${round2(s.measuredKm)} km · Mag: ${round2(s.apertureMag)} · B-V: ${round2(s.colorIndexBv)}`,
+      14,
+      h + 114,
+    );
+  }
 
   const a = document.createElement('a');
   a.href = canvas.toDataURL('image/png');
   a.download = `tnspark-spc-report-${stamp}.png`;
   a.click();
   return `Exported PNG report (${a.download})`;
+}
+
+/* ------------------------------------------------------------------ */
+/* Auto-Alignment for Blink Comparator                                */
+/* ------------------------------------------------------------------ */
+
+export function alignImageToReference(
+  ref: ImageData,
+  cur: ImageData,
+): { aligned: ImageData; dx: number; dy: number } {
+  const refStars = findSpaceFeatures(ref, 'stars', 'low').slice(0, 6);
+  const curStars = findSpaceFeatures(cur, 'stars', 'low').slice(0, 6);
+
+  let dx = 0;
+  let dy = 0;
+  if (refStars.length > 0 && curStars.length > 0) {
+    const r0 = refStars[0];
+    let bestDist = Infinity;
+    let bestMatch = curStars[0];
+    for (const c of curStars) {
+      const dist = Math.hypot(c.x - r0.x, c.y - r0.y);
+      if (dist < bestDist) {
+        bestDist = dist;
+        bestMatch = c;
+      }
+    }
+    if (bestDist < Math.max(ref.width, ref.height) * 0.25) {
+      dx = Math.round(r0.x - bestMatch.x);
+      dy = Math.round(r0.y - bestMatch.y);
+    }
+  }
+
+  if (dx === 0 && dy === 0) return { aligned: cur, dx: 0, dy: 0 };
+
+  const w = cur.width;
+  const h = cur.height;
+  const out = new ImageData(w, h);
+  for (let y = 0; y < h; y++) {
+    const sy = y - dy;
+    if (sy < 0 || sy >= h) continue;
+    for (let x = 0; x < w; x++) {
+      const sx = x - dx;
+      if (sx < 0 || sx >= w) continue;
+      const si = (sy * w + sx) * 4;
+      const di = (y * w + x) * 4;
+      out.data[di] = cur.data[si];
+      out.data[di + 1] = cur.data[si + 1];
+      out.data[di + 2] = cur.data[si + 2];
+      out.data[di + 3] = cur.data[si + 3];
+    }
+  }
+  return { aligned: out, dx, dy };
+}
+
+/* ------------------------------------------------------------------ */
+/* Moving Object / Satellite Trail Detector                           */
+/* ------------------------------------------------------------------ */
+
+export function findSpaceTrails(data: ImageData): SpaceTrail[] {
+  const { width: w, height: h, data: d } = data;
+  if (w === 0 || h === 0) return [];
+  const step = Math.max(w, h) > 450 ? 2 : 1;
+  const gw = Math.ceil(w / step);
+  const gh = Math.ceil(h / step);
+  const lum = new Float32Array(gw * gh);
+  let sum = 0;
+  for (let gy = 0; gy < gh; gy++) {
+    const sy = Math.min(h - 1, gy * step);
+    for (let gx = 0; gx < gw; gx++) {
+      const sx = Math.min(w - 1, gx * step);
+      const i = (sy * w + sx) * 4;
+      const v = luminance(d[i], d[i + 1], d[i + 2]);
+      lum[gy * gw + gx] = v;
+      sum += v;
+    }
+  }
+  const mean = sum / lum.length;
+  let vSum = 0;
+  for (let i = 0; i < lum.length; i++) vSum += (lum[i] - mean) ** 2;
+  const std = Math.sqrt(vSum / lum.length);
+  const th = Math.min(245, mean + std * 1.45);
+
+  const visited = new Uint8Array(gw * gh);
+  const qx = new Int32Array(gw * gh);
+  const qy = new Int32Array(gw * gh);
+  const trails: SpaceTrail[] = [];
+
+  for (let gy = 0; gy < gh; gy++) {
+    for (let gx = 0; gx < gw; gx++) {
+      const start = gy * gw + gx;
+      if (visited[start] || lum[start] < th) continue;
+      let head = 0;
+      let tail = 0;
+      qx[tail] = gx;
+      qy[tail] = gy;
+      tail += 1;
+      visited[start] = 1;
+
+      let minX = gx;
+      let maxX = gx;
+      let minY = gy;
+      let maxY = gy;
+      let area = 0;
+
+      while (head < tail) {
+        const cx = qx[head];
+        const cy = qy[head];
+        head += 1;
+        area += 1;
+        if (cx < minX) minX = cx;
+        if (cx > maxX) maxX = cx;
+        if (cy < minY) minY = cy;
+        if (cy > maxY) maxY = cy;
+        const nbs = [
+          [cx - 1, cy],
+          [cx + 1, cy],
+          [cx, cy - 1],
+          [cx, cy + 1],
+        ];
+        for (const [nx, ny] of nbs) {
+          if (nx < 0 || ny < 0 || nx >= gw || ny >= gh) continue;
+          const ni = ny * gw + nx;
+          if (visited[ni] || lum[ni] < th) continue;
+          visited[ni] = 1;
+          qx[tail] = nx;
+          qy[tail] = ny;
+          tail += 1;
+        }
+      }
+
+      if (area < 14) continue;
+      const bw = Math.max(1, maxX - minX + 1);
+      const bh = Math.max(1, maxY - minY + 1);
+      const diag = Math.hypot(bw, bh);
+      const approxThickness = area / diag;
+      const aspect = diag / Math.max(1, approxThickness);
+      if (diag >= 16 && aspect >= 3.2) {
+        trails.push({
+          x1: minX * step,
+          y1: minY * step,
+          x2: maxX * step,
+          y2: maxY * step,
+          length: diag * step,
+          thickness: approxThickness * step,
+          angleDeg: (Math.atan2(bh, bw) * 180) / Math.PI,
+        });
+      }
+    }
+  }
+  return trails.sort((a, b) => b.length - a.length).slice(0, 30);
+}
+
+export function drawSpaceTrails(ctx: CanvasRenderingContext2D, trails: SpaceTrail[]) {
+  ctx.save();
+  ctx.strokeStyle = '#F43F5E';
+  ctx.fillStyle = '#FFE4E6';
+  ctx.lineWidth = 2;
+  ctx.font = '600 10px system-ui, sans-serif';
+  trails.forEach((t, i) => {
+    ctx.strokeRect(t.x1 - 3, t.y1 - 3, Math.max(8, t.x2 - t.x1 + 6), Math.max(8, t.y2 - t.y1 + 6));
+    ctx.fillText(`T${i + 1} (${Math.round(t.length)}px)`, t.x1, Math.max(12, t.y1 - 6));
+  });
+  ctx.restore();
+}
+
+/* ------------------------------------------------------------------ */
+/* Aperture Photometry & B-V Color Index                              */
+/* ------------------------------------------------------------------ */
+
+export type ApertureResult = {
+  x: number;
+  y: number;
+  radius: number;
+  outerRadius: number;
+  netFlux: number;
+  skyBg: number;
+  snr: number;
+  mag: number;
+  bv: number;
+  estTempK: number;
+};
+
+export function measureAperturePhotometry(
+  data: ImageData,
+  cx: number,
+  cy: number,
+  radius: number,
+): ApertureResult {
+  const { width: w, height: h, data: d } = data;
+  const rIn = Math.max(2, Math.min(80, Math.round(radius)));
+  const rMid = rIn + 4;
+  const rOut = rMid + 6;
+
+  let starSum = 0;
+  let starCount = 0;
+  let rSum = 0;
+  let bSum = 0;
+  const skyVals: number[] = [];
+
+  const y0 = Math.max(0, Math.floor(cy - rOut));
+  const y1 = Math.min(h - 1, Math.ceil(cy + rOut));
+  const x0 = Math.max(0, Math.floor(cx - rOut));
+  const x1 = Math.min(w - 1, Math.ceil(cx + rOut));
+
+  for (let y = y0; y <= y1; y++) {
+    for (let x = x0; x <= x1; x++) {
+      const dist = Math.hypot(x - cx, y - cy);
+      const i = (y * w + x) * 4;
+      const lum = luminance(d[i], d[i + 1], d[i + 2]);
+      if (dist <= rIn) {
+        starSum += lum;
+        rSum += d[i];
+        bSum += d[i + 2];
+        starCount += 1;
+      } else if (dist >= rMid && dist <= rOut) {
+        skyVals.push(lum);
+      }
+    }
+  }
+
+  skyVals.sort((a, b) => a - b);
+  const skyBg = skyVals.length > 0 ? skyVals[Math.floor(skyVals.length / 2)] : 0;
+  const skyStd =
+    skyVals.length > 1
+      ? Math.sqrt(skyVals.reduce((acc, v) => acc + (v - skyBg) ** 2, 0) / skyVals.length)
+      : 1;
+
+  const netFlux = Math.max(0, starSum - skyBg * starCount);
+  const snr = starCount > 0 && skyStd > 0.01 ? netFlux / (skyStd * Math.sqrt(starCount)) : 0;
+  const mag = netFlux > 1 ? -2.5 * Math.log10(netFlux) + 25 : 25;
+
+  const meanR = starCount > 0 ? rSum / starCount : 1;
+  const meanB = starCount > 0 ? bSum / starCount : 1;
+  const bv = meanB > 0 && meanR > 0 ? -2.5 * Math.log10(meanB / meanR) : 0;
+  const estTempK = Math.round(4600 * (1 / (0.92 * bv + 1.7) + 1 / (0.92 * bv + 0.62)));
+
+  return {
+    x: cx,
+    y: cy,
+    radius: rIn,
+    outerRadius: rOut,
+    netFlux,
+    skyBg,
+    snr,
+    mag,
+    bv,
+    estTempK: Math.max(2200, Math.min(40000, Number.isFinite(estTempK) ? estTempK : 5800)),
+  };
+}
+
+export function drawApertureOverlay(ctx: CanvasRenderingContext2D, res: ApertureResult) {
+  ctx.save();
+  ctx.strokeStyle = '#22D3EE';
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.arc(res.x, res.y, res.radius, 0, Math.PI * 2);
+  ctx.stroke();
+
+  ctx.setLineDash([4, 3]);
+  ctx.strokeStyle = '#A78BFA';
+  ctx.lineWidth = 1.4;
+  ctx.beginPath();
+  ctx.arc(res.x, res.y, res.outerRadius, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.setLineDash([]);
+
+  ctx.fillStyle = 'rgba(15,23,42,0.85)';
+  ctx.fillRect(res.x + res.outerRadius + 6, res.y - 24, 148, 44);
+  ctx.fillStyle = '#F8FAFC';
+  ctx.font = '600 10px system-ui, sans-serif';
+  ctx.fillText(`Mag: ${round2(res.mag)}  SNR: ${round2(res.snr)}`, res.x + res.outerRadius + 12, res.y - 9);
+  ctx.fillStyle = '#38BDF8';
+  ctx.fillText(`B-V: ${round2(res.bv)} (~${res.estTempK} K)`, res.x + res.outerRadius + 12, res.y + 9);
+  ctx.restore();
+}
+
+/* ------------------------------------------------------------------ */
+/* Line Slice Intensity Profile                                       */
+/* ------------------------------------------------------------------ */
+
+export function computeLineSlice(
+  data: ImageData,
+  x1: number,
+  y1: number,
+  x2: number,
+  y2: number,
+  samples = 80,
+): number[] {
+  const { width: w, height: h, data: d } = data;
+  const out: number[] = [];
+  for (let i = 0; i < samples; i++) {
+    const t = samples > 1 ? i / (samples - 1) : 0;
+    const x = Math.max(0, Math.min(w - 1, Math.round(x1 + (x2 - x1) * t)));
+    const y = Math.max(0, Math.min(h - 1, Math.round(y1 + (y2 - y1) * t)));
+    const idx = (y * w + x) * 4;
+    out.push(luminance(d[idx], d[idx + 1], d[idx + 2]));
+  }
+  return out;
+}
+
+export function drawLineSliceOverlay(
+  ctx: CanvasRenderingContext2D,
+  width: number,
+  _height: number,
+  x1: number,
+  y1: number,
+  x2: number,
+  y2: number,
+  values: number[],
+) {
+  ctx.save();
+  ctx.strokeStyle = '#FACC15';
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.moveTo(x1, y1);
+  ctx.lineTo(x2, y2);
+  ctx.stroke();
+
+  const pw = Math.min(250, Math.round(width * 0.48));
+  const ph = 86;
+  const px0 = 12;
+  const py0 = 12;
+  const maxV = Math.max(1, ...values);
+
+  ctx.fillStyle = 'rgba(15, 23, 42, 0.86)';
+  ctx.strokeStyle = 'rgba(250, 204, 21, 0.8)';
+  ctx.lineWidth = 1.2;
+  ctx.beginPath();
+  ctx.roundRect(px0, py0, pw, ph, 8);
+  ctx.fill();
+  ctx.stroke();
+
+  ctx.fillStyle = '#FEF08A';
+  ctx.font = '600 10px system-ui, sans-serif';
+  ctx.fillText('Line Slice Intensity Profile', px0 + 8, py0 + 15);
+
+  const gx = px0 + 10;
+  const gy = py0 + 24;
+  const gw = pw - 20;
+  const gh = ph - 34;
+
+  ctx.strokeStyle = '#FACC15';
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  values.forEach((v, i) => {
+    const px = gx + (i / Math.max(1, values.length - 1)) * gw;
+    const py = gy + gh - (v / maxV) * gh;
+    if (i === 0) ctx.moveTo(px, py);
+    else ctx.lineTo(px, py);
+  });
+  ctx.stroke();
+  ctx.restore();
+}
+
+/* ------------------------------------------------------------------ */
+/* Multi-Frame Light Curve Overlay                                    */
+/* ------------------------------------------------------------------ */
+
+export function drawLightCurveOverlay(
+  ctx: CanvasRenderingContext2D,
+  width: number,
+  height: number,
+  points: LightCurvePoint[],
+) {
+  if (points.length === 0) return;
+  const pw = Math.min(260, Math.round(width * 0.5));
+  const ph = 98;
+  const x0 = Math.max(8, width - pw - 12);
+  const y0 = Math.max(8, height - ph - 12);
+
+  const vals = points.map((p) => p.flux);
+  const minV = Math.min(...vals);
+  const maxV = Math.max(minV + 0.001, ...vals);
+
+  ctx.save();
+  ctx.fillStyle = 'rgba(15, 23, 42, 0.88)';
+  ctx.strokeStyle = 'rgba(52, 211, 153, 0.85)';
+  ctx.lineWidth = 1.2;
+  ctx.beginPath();
+  ctx.roundRect(x0, y0, pw, ph, 8);
+  ctx.fill();
+  ctx.stroke();
+
+  ctx.fillStyle = '#6EE7B7';
+  ctx.font = '700 10.5px system-ui, sans-serif';
+  ctx.fillText(`Light Curve (${points.length} frames)`, x0 + 10, y0 + 16);
+
+  const gx = x0 + 14;
+  const gy = y0 + 26;
+  const gw = pw - 28;
+  const gh = ph - 40;
+
+  ctx.strokeStyle = '#34D399';
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  points.forEach((p, i) => {
+    const px = gx + (points.length > 1 ? (i / (points.length - 1)) * gw : gw / 2);
+    const py = gy + gh - ((p.flux - minV) / (maxV - minV)) * gh;
+    if (i === 0) ctx.moveTo(px, py);
+    else ctx.lineTo(px, py);
+  });
+  ctx.stroke();
+
+  ctx.fillStyle = '#A7F3D0';
+  points.forEach((p, i) => {
+    const px = gx + (points.length > 1 ? (i / (points.length - 1)) * gw : gw / 2);
+    const py = gy + gh - ((p.flux - minV) / (maxV - minV)) * gh;
+    ctx.beginPath();
+    ctx.arc(px, py, 3, 0, Math.PI * 2);
+    ctx.fill();
+  });
+  ctx.restore();
+}
+
+/* ------------------------------------------------------------------ */
+/* Image Stacking (Average / Median)                                  */
+/* ------------------------------------------------------------------ */
+
+export function stackSpaceFrames(
+  frames: ImageData[],
+  mode: 'average' | 'median',
+): ImageData {
+  if (frames.length === 0) return new ImageData(1, 1);
+  if (frames.length === 1) return frames[0];
+  const w = Math.min(...frames.map((f) => f.width));
+  const h = Math.min(...frames.map((f) => f.height));
+  const out = new ImageData(w, h);
+  const n = frames.length;
+  const scratch = new Uint8Array(n);
+
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      const oi = (y * w + x) * 4;
+      for (let c = 0; c < 3; c++) {
+        if (mode === 'average') {
+          let sum = 0;
+          for (let k = 0; k < n; k++) {
+            const f = frames[k];
+            sum += f.data[(y * f.width + x) * 4 + c];
+          }
+          out.data[oi + c] = Math.round(sum / n);
+        } else {
+          for (let k = 0; k < n; k++) {
+            const f = frames[k];
+            scratch[k] = f.data[(y * f.width + x) * 4 + c];
+          }
+          scratch.sort();
+          out.data[oi + c] = scratch[n >> 1];
+        }
+      }
+      out.data[oi + 3] = 255;
+    }
+  }
+  return out;
+}
+
+/* ------------------------------------------------------------------ */
+/* Sky Background Gradient Removal                                    */
+/* ------------------------------------------------------------------ */
+
+export function removeSkyGradient(src: ImageData): ImageData {
+  const { width: w, height: h, data: d } = src;
+  const out = new ImageData(w, h);
+  const cols = 6;
+  const rows = 6;
+  const cellW = Math.max(1, Math.ceil(w / cols));
+  const cellH = Math.max(1, Math.ceil(h / rows));
+  const bg = new Float32Array(cols * rows);
+
+  for (let r = 0; r < rows; r++) {
+    for (let c = 0; c < cols; c++) {
+      const vals: number[] = [];
+      const y0 = r * cellH;
+      const y1 = Math.min(h, y0 + cellH);
+      const x0 = c * cellW;
+      const x1 = Math.min(w, x0 + cellW);
+      const step = Math.max(1, Math.floor(Math.max(cellW, cellH) / 14));
+      for (let y = y0; y < y1; y += step) {
+        for (let x = x0; x < x1; x += step) {
+          const i = (y * w + x) * 4;
+          vals.push(luminance(d[i], d[i + 1], d[i + 2]));
+        }
+      }
+      vals.sort((a, b) => a - b);
+      // 25th percentile represents sky background without stars
+      bg[r * cols + c] = vals.length > 0 ? vals[Math.floor(vals.length * 0.25)] : 0;
+    }
+  }
+
+  for (let y = 0; y < h; y++) {
+    const r = Math.min(rows - 1, Math.floor(y / cellH));
+    for (let x = 0; x < w; x++) {
+      const c = Math.min(cols - 1, Math.floor(x / cellW));
+      const sky = bg[r * cols + c];
+      const i = (y * w + x) * 4;
+      out.data[i] = clamp255(d[i] - sky * 0.9);
+      out.data[i + 1] = clamp255(d[i + 1] - sky * 0.9);
+      out.data[i + 2] = clamp255(d[i + 2] - sky * 0.9);
+      out.data[i + 3] = 255;
+    }
+  }
+  return out;
+}
+
+/* ------------------------------------------------------------------ */
+/* Scale Bar, Distance Measurement & Annotation Pins                  */
+/* ------------------------------------------------------------------ */
+
+export function drawScaleAndMeasurement(
+  ctx: CanvasRenderingContext2D,
+  width: number,
+  height: number,
+  x1: number,
+  y1: number,
+  x2: number,
+  y2: number,
+  distanceKm: number,
+  kmPerPx: number,
+) {
+  ctx.save();
+  // Measurement line
+  ctx.strokeStyle = '#38BDF8';
+  ctx.lineWidth = 2.2;
+  ctx.beginPath();
+  ctx.moveTo(x1, y1);
+  ctx.lineTo(x2, y2);
+  ctx.stroke();
+
+  const mx = (x1 + x2) / 2;
+  const my = (y1 + y2) / 2;
+  ctx.fillStyle = 'rgba(15, 23, 42, 0.85)';
+  ctx.fillRect(mx - 42, my - 22, 84, 18);
+  ctx.fillStyle = '#38BDF8';
+  ctx.font = '700 10.5px system-ui, sans-serif';
+  ctx.textAlign = 'center';
+  ctx.fillText(`${round2(distanceKm)} km`, mx, my - 9);
+  ctx.textAlign = 'left';
+
+  // Scale bar (bottom left)
+  const barPx = Math.min(120, Math.round(width * 0.2));
+  const barKm = barPx * kmPerPx;
+  const bx = 14;
+  const by = height - 18;
+  ctx.fillStyle = 'rgba(15, 23, 42, 0.8)';
+  ctx.fillRect(bx - 6, by - 22, barPx + 12, 28);
+  ctx.strokeStyle = '#F8FAFC';
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.moveTo(bx, by);
+  ctx.lineTo(bx + barPx, by);
+  ctx.moveTo(bx, by - 4);
+  ctx.lineTo(bx, by + 4);
+  ctx.moveTo(bx + barPx, by - 4);
+  ctx.lineTo(bx + barPx, by + 4);
+  ctx.stroke();
+  ctx.fillStyle = '#F8FAFC';
+  ctx.font = '600 10px system-ui, sans-serif';
+  ctx.fillText(`${round2(barKm)} km`, bx + 2, by - 8);
+  ctx.restore();
+}
+
+export function drawSpacePins(ctx: CanvasRenderingContext2D, pins: SpacePin[]) {
+  ctx.save();
+  pins.forEach((pin, idx) => {
+    ctx.fillStyle = '#F97316';
+    ctx.strokeStyle = '#FFF7ED';
+    ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    ctx.arc(pin.x, pin.y, 7, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.fillStyle = '#FFF7ED';
+    ctx.font = '700 9px system-ui, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText(String(idx + 1), pin.x, pin.y + 3);
+    ctx.textAlign = 'left';
+
+    const label = pin.label || `Pin ${idx + 1}`;
+    const tw = ctx.measureText(label).width + 10;
+    ctx.fillStyle = 'rgba(15, 23, 42, 0.85)';
+    ctx.fillRect(pin.x + 10, pin.y - 10, tw, 18);
+    ctx.fillStyle = '#FED7AA';
+    ctx.font = '600 10px system-ui, sans-serif';
+    ctx.fillText(label, pin.x + 15, pin.y + 3);
+  });
+  ctx.restore();
 }

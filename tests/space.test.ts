@@ -1,14 +1,21 @@
 import { describe, expect, it, beforeEach, vi, afterEach } from 'vitest';
 import {
   analyzeSpaceImage,
+  buildDiscoveryJson,
   buildSpaceReportCsv,
+  buildStarCatalogCsv,
   compareSpaceFrames,
   computeCraterDistribution,
+  computeLineSlice,
   computeRadialProfile,
   enhanceSpaceImage,
   fetchSpaceImageCandidates,
   findSpaceFeatures,
+  findSpaceTrails,
+  measureAperturePhotometry,
+  removeSkyGradient,
   spaceState,
+  stackSpaceFrames,
 } from '../src/lib/space';
 
 function makeImageData(
@@ -219,5 +226,57 @@ describe('SPC space analysis helpers', () => {
     expect(candidates[0].title).toBe('Chandrayaan-3 Vikram Lander');
     expect(candidates[0].source).toContain('ISRO / Wikimedia Commons');
     expect(candidates[0].imageUrl).toContain('upload.wikimedia.org');
+  });
+
+  it('detects elongated moving trails (asteroids / satellites)', () => {
+    const img = makeImageData(60, 60, (x, y) => {
+      const trail = x >= 10 && x <= 46 && y >= 28 && y <= 30;
+      return trail ? [255, 255, 255, 255] : [8, 8, 12, 255];
+    });
+    const trails = findSpaceTrails(img);
+    expect(trails.length).toBe(1);
+    expect(trails[0].length).toBeGreaterThan(25);
+  });
+
+  it('measures star aperture photometry and B-V color index', () => {
+    const img = makeImageData(60, 60, (x, y) => {
+      const inStar = (x - 30) ** 2 + (y - 30) ** 2 <= 25;
+      return inStar ? [140, 200, 255, 255] : [10, 10, 12, 255];
+    });
+    const res = measureAperturePhotometry(img, 30, 30, 7);
+    expect(res.netFlux).toBeGreaterThan(1000);
+    expect(res.mag).toBeLessThan(25);
+    expect(res.bv).toBeLessThan(0);
+    expect(res.estTempK).toBeGreaterThan(8000);
+  });
+
+  it('computes line slice intensity, stacking, and sky gradient removal', () => {
+    const img1 = makeImageData(40, 20, (x) => [x * 5, x * 5, x * 5, 255]);
+    const slice = computeLineSlice(img1, 0, 10, 39, 10, 10);
+    expect(slice.length).toBe(10);
+    expect(slice[9]).toBeGreaterThan(slice[0]);
+
+    const dark = makeImageData(20, 20, () => [20, 20, 20, 255]);
+    const bright = makeImageData(20, 20, () => [60, 60, 60, 255]);
+    const avg = stackSpaceFrames([dark, bright], 'average');
+    expect(avg.data[0]).toBe(40);
+
+    const med = stackSpaceFrames([dark, dark, bright], 'median');
+    expect(med.data[0]).toBe(20);
+
+    const cleaned = removeSkyGradient(img1);
+    expect(cleaned.data.length).toBe(img1.data.length);
+  });
+
+  it('exports star catalog CSV and discovery JSON with pins', () => {
+    spaceState.lastFeatures = [{ x: 12.5, y: 24.3, radius: 5, area: 78, brightness: 230 }];
+    spaceState.pins = [{ x: 12, y: 24, label: 'Possible nova' }];
+    const catalog = buildStarCatalogCsv();
+    expect(catalog).toContain('ID,X_px,Y_px,Radius_px,Area_px2,MeanBrightness');
+    expect(catalog).toContain('1,12.5,24.3,5,78,230');
+
+    const json = JSON.parse(buildDiscoveryJson());
+    expect(json.pins[0].label).toBe('Possible nova');
+    expect(json.featuresCount).toBe(1);
   });
 });

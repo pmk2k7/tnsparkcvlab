@@ -18,25 +18,39 @@ import {
   measureCloudMotion,
 } from './satellite';
 import {
+  alignImageToReference,
   analyzeSpaceImage,
   compareSpaceFrames,
   computeCraterDistribution,
+  computeLineSlice,
   computeRadialProfile,
+  drawApertureOverlay,
+  drawLightCurveOverlay,
+  drawLineSliceOverlay,
   drawRadialProfileOverlay,
+  drawScaleAndMeasurement,
   drawSpaceFeatures,
+  drawSpacePins,
+  drawSpaceTrails,
   drawStarTempCard,
   enhanceSpaceImage,
   exportSpaceReport,
   fetchSpaceData,
   fetchSpaceImageCandidates,
   findSpaceFeatures,
+  findSpaceTrails,
   generateFallbackSpaceCanvas,
   loadSpaceImageElement,
+  measureAperturePhotometry,
+  parseSimpleFits,
+  removeSkyGradient,
   spaceState,
+  stackSpaceFrames,
   type SpaceDataKind,
   type SpaceEnhanceMode,
   type SpaceFeatureMode,
   type SpaceImageSource,
+  type SpaceReportFormat,
   type SpaceSensitivity,
 } from './space';
 import { modelState } from './tm';
@@ -2387,14 +2401,310 @@ export class Runner {
           this.hooks.log('Save Frame A first before comparing.', 'warn');
           break;
         }
+        if (action === 'blink') {
+          this.hooks.log('Blinking Frame A ↔ Frame B for 3 seconds…', 'info');
+          const ref = spaceState.referenceFrame;
+          const cur = new ImageData(new Uint8ClampedArray(frame.data), frame.width, frame.height);
+          for (let i = 0; i < 6; i++) {
+            this.checkAborted();
+            stage.pushFrame(i % 2 === 0 ? ref : cur);
+            await this.sleep(500);
+          }
+          stage.pushFrame(cur);
+          this.hooks.log('Blink complete', 'ok');
+          break;
+        }
+        if (action === 'align_diff') {
+          const { aligned, dx, dy } = alignImageToReference(spaceState.referenceFrame, frame);
+          const { diffImage, changePct } = compareSpaceFrames(spaceState.referenceFrame, aligned);
+          spaceState.stats.frameChangePct = changePct;
+          stage.pushFrame(diffImage);
+          this.hooks.log(
+            `Aligned (dx:${dx}, dy:${dy}) & diff complete: ${changePct.toFixed(1)}% changed`,
+            'ok',
+          );
+          break;
+        }
         const { diffImage, changePct } = compareSpaceFrames(spaceState.referenceFrame, frame);
         spaceState.stats.frameChangePct = changePct;
         stage.pushFrame(diffImage);
         this.hooks.log(`Frame diff complete: ${changePct.toFixed(1)}% changed`, 'ok');
         break;
       }
+      case 'spc_upload_file': {
+        mapState.deactivate();
+        const file = await new Promise<File | null>((resolve) => {
+          const input = document.createElement('input');
+          input.type = 'file';
+          input.accept = '.fits,.fit,.fts,image/*';
+          input.onchange = () => resolve(input.files?.[0] ?? null);
+          input.oncancel = () => resolve(null);
+          input.click();
+        });
+        if (!file) {
+          this.hooks.log('No space file selected', 'info');
+          break;
+        }
+        try {
+          if (/\.(fits|fit|fts)$/i.test(file.name)) {
+            const buffer = await file.arrayBuffer();
+            const imgData = parseSimpleFits(buffer);
+            const canvas = document.createElement('canvas');
+            canvas.width = imgData.width;
+            canvas.height = imgData.height;
+            canvas.getContext('2d')!.putImageData(imgData, 0, 0);
+            stage.setImage(canvas, file.name);
+            spaceState.setImageMeta({
+              title: file.name,
+              date: new Date().toISOString().slice(0, 10),
+              source: 'Local FITS Telescope File',
+              description: `${imgData.width}x${imgData.height} FITS loaded offline`,
+              imageUrl: '',
+              width: stage.width,
+              height: stage.height,
+            });
+          } else {
+            const objUrl = URL.createObjectURL(file);
+            try {
+              const img = await loadSpaceImageElement(objUrl, this.signal);
+              stage.setImage(img, file.name);
+            } finally {
+              URL.revokeObjectURL(objUrl);
+            }
+            spaceState.setImageMeta({
+              title: file.name,
+              date: new Date().toISOString().slice(0, 10),
+              source: 'Local Uploaded Image',
+              description: `${stage.width}x${stage.height} image loaded offline`,
+              imageUrl: '',
+              width: stage.width,
+              height: stage.height,
+            });
+          }
+          if (stage.frame) {
+            spaceState.stats = {
+              ...analyzeSpaceImage(stage.frame),
+              starCount: 0,
+              craterCount: 0,
+              brightCount: 0,
+            };
+          }
+          this.hooks.log(`Loaded space file: ${file.name}`, 'ok');
+        } catch (error) {
+          if (error instanceof StopSignal) throw error;
+          if (error instanceof Error && error.name === 'AbortError') throw new StopSignal();
+          this.hooks.log(
+            `Space file error: ${error instanceof Error ? error.message : String(error)}`,
+            'error',
+          );
+        }
+        break;
+      }
+      case 'spc_find_trails': {
+        const frame = this.requireFrame();
+        if (!frame) break;
+        mapState.deactivate();
+        const trails = findSpaceTrails(frame);
+        spaceState.lastTrails = trails;
+        spaceState.stats.trailCount = trails.length;
+        stage.redraw();
+        const ctx = stage.frameCanvas.getContext('2d');
+        if (ctx) drawSpaceTrails(ctx, trails);
+        stage.refresh();
+        this.hooks.log(`Found ${trails.length} moving trail(s)`, 'ok');
+        break;
+      }
+      case 'spc_aperture_photometry': {
+        const frame = this.requireFrame();
+        if (!frame) break;
+        mapState.deactivate();
+        const x = this.numberField(block, 'X', Math.round(frame.width / 2));
+        const y = this.numberField(block, 'Y', Math.round(frame.height / 2));
+        const r = this.numberField(block, 'RADIUS', 16);
+        const res = measureAperturePhotometry(frame, x, y, r);
+        spaceState.stats.apertureFlux = res.netFlux;
+        spaceState.stats.apertureMag = res.mag;
+        spaceState.stats.apertureSnr = res.snr;
+        spaceState.stats.colorIndexBv = res.bv;
+        spaceState.stats.estTempK = res.estTempK;
+        stage.redraw();
+        const ctx = stage.frameCanvas.getContext('2d');
+        if (ctx) drawApertureOverlay(ctx, res);
+        stage.refresh();
+        this.hooks.log(
+          `Photometry: Mag ${res.mag.toFixed(2)} · SNR ${res.snr.toFixed(1)} · B-V ${res.bv.toFixed(2)} (~${res.estTempK} K)`,
+          'ok',
+        );
+        break;
+      }
+      case 'spc_light_curve': {
+        const action = String(block.getFieldValue('ACTION') ?? 'record');
+        mapState.deactivate();
+        if (action === 'clear') {
+          spaceState.lightCurve = [];
+          spaceState.stats.lightCurvePoints = 0;
+          this.hooks.log('Light curve cleared', 'info');
+          break;
+        }
+        if (action === 'record') {
+          const frame = this.requireFrame();
+          if (!frame) break;
+          const stats = analyzeSpaceImage(frame);
+          const idx = spaceState.lightCurve.length + 1;
+          const flux = stats.avgBrightness;
+          const mag = flux > 0.1 ? -2.5 * Math.log10(flux) + 15 : 15;
+          spaceState.lightCurve.push({ index: idx, label: `F${idx}`, flux, mag });
+          spaceState.stats.lightCurvePoints = spaceState.lightCurve.length;
+          this.hooks.log(
+            `Recorded light curve point #${idx}: flux ${flux.toFixed(2)} (mag ${mag.toFixed(2)})`,
+            'ok',
+          );
+          break;
+        }
+        const ctx = stage.frameCanvas.getContext('2d');
+        if (ctx && spaceState.lightCurve.length > 0) {
+          drawLightCurveOverlay(
+            ctx,
+            stage.frameCanvas.width,
+            stage.frameCanvas.height,
+            spaceState.lightCurve,
+          );
+          stage.refresh();
+          this.hooks.log(`Showing light curve (${spaceState.lightCurve.length} points)`, 'ok');
+        } else {
+          this.hooks.log('No light curve points recorded yet.', 'warn');
+        }
+        break;
+      }
+      case 'spc_line_slice': {
+        const frame = this.requireFrame();
+        if (!frame) break;
+        mapState.deactivate();
+        const x1 = this.numberField(block, 'X1', 80);
+        const y1 = this.numberField(block, 'Y1', Math.round(frame.height / 2));
+        const x2 = this.numberField(block, 'X2', Math.max(100, frame.width - 80));
+        const y2 = this.numberField(block, 'Y2', Math.round(frame.height / 2));
+        const values = computeLineSlice(frame, x1, y1, x2, y2);
+        stage.redraw();
+        const ctx = stage.frameCanvas.getContext('2d');
+        if (ctx) {
+          drawLineSliceOverlay(
+            ctx,
+            stage.frameCanvas.width,
+            stage.frameCanvas.height,
+            x1,
+            y1,
+            x2,
+            y2,
+            values,
+          );
+        }
+        stage.refresh();
+        this.hooks.log(`Line intensity slice plotted (${x1},${y1} → ${x2},${y2})`, 'ok');
+        break;
+      }
+      case 'spc_stack_images': {
+        const action = String(block.getFieldValue('ACTION') ?? 'add');
+        mapState.deactivate();
+        if (action === 'clear') {
+          spaceState.stackFrames = [];
+          spaceState.stats.stackedFrames = 0;
+          this.hooks.log('Image stack cleared', 'info');
+          break;
+        }
+        if (action === 'add') {
+          const frame = this.requireFrame();
+          if (!frame) break;
+          spaceState.stackFrames.push(
+            new ImageData(new Uint8ClampedArray(frame.data), frame.width, frame.height),
+          );
+          spaceState.stats.stackedFrames = spaceState.stackFrames.length;
+          this.hooks.log(`Added frame to stack (total: ${spaceState.stackFrames.length})`, 'ok');
+          break;
+        }
+        if (spaceState.stackFrames.length < 2) {
+          this.hooks.log('Add at least 2 frames to stack.', 'warn');
+          break;
+        }
+        const stacked = stackSpaceFrames(
+          spaceState.stackFrames,
+          action === 'median' ? 'median' : 'average',
+        );
+        stage.pushFrame(stacked);
+        spaceState.stats = analyzeSpaceImage(stacked);
+        this.hooks.log(
+          `Stacked ${spaceState.stackFrames.length} frames (${action}) · SNR ${spaceState.stats.snr.toFixed(1)}`,
+          'ok',
+        );
+        break;
+      }
+      case 'spc_remove_background': {
+        const frame = this.requireFrame();
+        if (!frame) break;
+        mapState.deactivate();
+        const cleaned = removeSkyGradient(frame);
+        stage.pushFrame(cleaned);
+        spaceState.stats = analyzeSpaceImage(cleaned);
+        this.hooks.log('Sky glow / light pollution removed', 'ok');
+        break;
+      }
+      case 'spc_scale_distance': {
+        const frame = this.requireFrame();
+        if (!frame) break;
+        mapState.deactivate();
+        const refPx = Math.max(1, this.numberField(block, 'REF_PX', 100));
+        const refKm = Math.max(0.001, this.numberField(block, 'REF_KM', 50));
+        const x1 = this.numberField(block, 'X1', 150);
+        const y1 = this.numberField(block, 'Y1', 200);
+        const x2 = this.numberField(block, 'X2', 350);
+        const y2 = this.numberField(block, 'Y2', 200);
+        const kmPerPx = refKm / refPx;
+        const distPx = Math.hypot(x2 - x1, y2 - y1);
+        const distKm = distPx * kmPerPx;
+        spaceState.stats.kmPerPx = kmPerPx;
+        spaceState.stats.measuredKm = distKm;
+        const ctx = stage.frameCanvas.getContext('2d');
+        if (ctx) {
+          drawScaleAndMeasurement(
+            ctx,
+            stage.frameCanvas.width,
+            stage.frameCanvas.height,
+            x1,
+            y1,
+            x2,
+            y2,
+            distKm,
+            kmPerPx,
+          );
+        }
+        stage.refresh();
+        this.hooks.log(`Measured: ${distKm.toFixed(2)} km (${kmPerPx.toFixed(3)} km/px)`, 'ok');
+        break;
+      }
+      case 'spc_annotate': {
+        const action = String(block.getFieldValue('ACTION') ?? 'add');
+        mapState.deactivate();
+        if (action === 'clear') {
+          spaceState.pins = [];
+          spaceState.stats.pinCount = 0;
+          stage.redraw();
+          stage.refresh();
+          this.hooks.log('Discovery pins cleared', 'info');
+          break;
+        }
+        const x = this.numberField(block, 'X', 320);
+        const y = this.numberField(block, 'Y', 210);
+        const label = String(block.getFieldValue('LABEL') ?? 'New object?').trim();
+        spaceState.pins.push({ x, y, label });
+        spaceState.stats.pinCount = spaceState.pins.length;
+        const ctx = stage.frameCanvas.getContext('2d');
+        if (ctx) drawSpacePins(ctx, spaceState.pins);
+        stage.refresh();
+        this.hooks.log(`Added discovery pin #${spaceState.pins.length}: "${label}"`, 'ok');
+        break;
+      }
       case 'spc_export_report': {
-        const format = String(block.getFieldValue('FORMAT') ?? 'png') as 'png' | 'csv';
+        const format = String(block.getFieldValue('FORMAT') ?? 'png') as SpaceReportFormat;
         const message = exportSpaceReport(format, stage.frameCanvas);
         this.hooks.log(message, 'ok');
         break;
